@@ -15,7 +15,8 @@
 - **内外网都能上线**：内网 HTTP 可选，外网强制 HTTPS + 按设备凭据 + Redis 不对公网；配置不符启动自检直接失败。
 - **NewLife 全家桶**：`NewLife.Cube` 宿主与后台、`NewLife.XCode` 持久化（SQLite / MySQL 零代码切换）、`NewLife.Redis` 分发，统一 `net10.0`。
 - **可人工兜底**：Cube 后台提供原始报文查看 / 标记 / 重放 / 导出 / 手动清理（强制先导出）、死信重放、字段字典、队列与消费组监控；系统侧无自动清理任务。
-- **三条部署路径**：Linux 原生 systemd + Nginx、宝塔面板（进程守护 + 反代）、Windows IIS（含应用池常驻设置）。
+- **三条部署路径**：Linux 原生 systemd + Nginx、宝塔面板（.Net 项目模块 + 反代）、Windows IIS（含应用池常驻设置）。
+- **专属接口调试客户端**：WinForms 工具 `tools/DeviceApiTester`，替代 Postman 调用折盒机 §4~§8 入站接口（21 个），认证与服务端同一套 AppKey/AppSecret，随每次 Release 发布 Windows 自包含 zip。
 
 ---
 
@@ -28,6 +29,8 @@
 **P6 本机部分已完成**：`tools/loadtest`（Node 单文件压测脚本）实测 20 并发 20000 条 → **603 QPS、P99 52ms、0 个 5xx**，2 万条积压 8 秒排空，强杀进程后重启 68 条遗留消息全部接管落库。仍需目标环境验收：MySQL 方言与双库切换、systemd / Nginx / IIS / 宝塔实机部署、外部消费组现场接入、真实设备联调、E2E（二期）。
 
 **v1.0.2026.1113 正式版已发布（2026-11-13）**：P0~P6 全部交付，493 项单测通过；本机验收已补齐 MySQL 8.0.46（空库建表 / 双向切换 / 字段固化闭环）与 Redis 8.10.3（`XTRIM MINID` / `XCLAIM` 命令级验证）；NewLife 全家桶升级最新稳定版（Core 12 / XCode 12.3 / Cube 6.16 / Redis 7）。发布物为 linux-x64 自包含（58MB）与框架依赖（13MB）两种包，随包生成统一启动入口 `start.sh`（`bash tools/release.sh`）。剩余为需目标环境的验收：systemd / Nginx / IIS / 宝塔实机部署、外部消费组现场接入、真实设备联调、明细条数逐条核对、E2E（二期）。功能完成状态以 [Doc/功能清单.md](Doc/功能清单.md) 为唯一持久状态源。
+
+**v1.0.2026.1129 已发布（2026-11-29）**：① 业务菜单独立成 Efbm Area，侧边栏分「电动折盒机 / 系统管理 / 魔方管理」三棵树，后台 URL 由 `/Admin/xxx` 改为 `/Efbm/xxx`（菜单 ID 不变、角色权限延续；设备 API `/api/events`、`/api/query`、`/health` 不变）；② 新增 Windows WinForms 接口调试客户端 `tools/DeviceApiTester`，替代 Postman 调折盒机 §4~§8 入站接口（21 个），认证与服务端同套凭据、DPAPI 加密配置、完整日志、cURL 生成，标题栏/状态栏显示版本号；③ 每次发版产物由双包增至**三包**（服务端自包含 + 框架依赖 + Windows 客户端 zip）。三包均经 GitHub Actions 自动发布（打 tag 触发）。上线前请按 [生产上线清单](Doc/生产上线清单.md) 逐项确认。
 
 ### 本机快速运行（开发）
 
@@ -81,6 +84,13 @@ tail -n 1 src/EFBM.Web/logs/api/api-$(date +%Y%m%d).log
 | `EFBM.Web` | 唯一宿主 NewLife.Cube：`Controllers/` 上报端点与后台页、`Queue/` Stream 与惰性建组、`Services/` 凭据缓存与兜底回灌、`Consumers/` 落库组与事件 handler、`IHostedService`、`/health` |
 | `EFBM.Tests` | 单元测试 + 双数据库 / 多消费组 / 字段扩展 / 队列故障注入测试 |
 
+- **独立工具**（不进 `EFBM.sln`，用各自工程文件单独构建，避免影响 Linux CI 发版）：
+
+| 工具 | 职责 |
+| --- | --- |
+| `tools/DeviceApiTester` | Windows WinForms 折盒机接口调试客户端（`net10.0-windows`，自包含发版）：接口树 / 下拉框、21 个入站接口、AppKey/AppSecret 认证、DPAPI 加密配置、完整日志、cURL 生成、`--selftest`；详见 [工具说明](tools/DeviceApiTester/README.md) |
+| `tools/loadtest` | Node 单文件压测脚本（QPS / 分位 / 5xx 判据） |
+
 - **代码规范**：遵循 NewLife 官方全局指令（`String` / `Int32` 等 .NET 正式名、C# 14、file-scoped namespace、XML 注释、防御性注释禁止删除、内置工具优先、Conventional Commits 提交信息）。
 - **文档与流程**：改动先过变更路由（小改直改 / 中改回流文档 / 大改先谈方案）；行为或需求变化与代码同批更新需求说明与功能清单；交付前必须编译与测试通过。
 
@@ -133,7 +143,7 @@ dotnet build
 dotnet test
 
 # 发布（部署细节见《部署文档.md》§2.1）
-bash tools/release.sh          # 双包 + start.sh，版本号按 NewLife 规则自动生成
+bash tools/release.sh          # 三包（服务端自包含 + 框架依赖 + Windows 调试客户端）+ start.sh，版本号按 NewLife 规则自动生成
 # 或打 tag 让 GitHub Actions 自动发版（产物发到 GitHub Release）：
 git tag v1.0.2026.1201 && git push origin v1.0.2026.1201
 ```
@@ -167,4 +177,5 @@ git tag v1.0.2026.1201 && git push origin v1.0.2026.1201
 5. ✅ **P3 消费者与全量落库已完成**：`PersistConsumerService`（`IHostedService`）常驻消费、批量取 + 显式 `XACK`、进程内重试计数 + 超限死信、`EventHandlerRegistry` + 7 个 handler、逐件明细全量落库、`EventKey` 幂等 + `RepeatCount`、设备自动登记；纯日志模式补录由 `--replay` 承担。
 6. ✅ **P4 安全裁剪与魔方原生后台已完成**：`StreamTrimHostedService` 按各组最小已确认 ID 执行 `XTRIM MINID`（绝不删未确认消息）；后台 9 个实体页面 + 数据维护 / 故障处置 / 消费组监控 / 字段演进 4 个手写页面，权限走魔方「菜单 × 权限位」，重放 / 导出 / 凭凭证清理 / 关闭故障 / 登记新字段齐备。P4 已无剩余项，下一步 P5 部署与 P6 压测。
 7. ✅ **本机验收已补齐（2026-11-13）**：MySQL 8.0.46 空库建表与双向切换、字段固化全闭环、Redis 8.10.3 命令级验证（`XTRIM MINID` / `XCLAIM`）；多组广播 / 组内分摊 / PEL 重投 / 裁剪安全已由真实 Redis 集成测试覆盖。**v1.0.2026.1113 正式版已发布**，剩余为需目标环境的实机验收。
-8. 状态随进度同步回 [Doc/功能清单.md](Doc/功能清单.md)。
+8. ✅ **菜单独立与调试客户端（2026-11-29，v1.0.2026.1129）**：业务菜单迁入独立 Efbm Area（三棵树分列，菜单 ID 与权限不变）；新增 WinForms 接口调试客户端并接入三包发布；`Doc/生产上线清单.md` 已就位。
+9. 状态随进度同步回 [Doc/功能清单.md](Doc/功能清单.md)。
