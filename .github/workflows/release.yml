@@ -1,4 +1,4 @@
-# EFBM 自动发布 —— 打 tag 即发版，产物为双包 tar.gz + start.sh + GitHub Release
+# EFBM 自动发布 —— 打 tag 即发版，产物为服务端双包 tar.gz + Windows 调试客户端 zip + start.sh + GitHub Release
 #
 # 触发方式（二选一）：
 #   1. 推送标签（推荐）：git tag v1.0.2026.1113 && git push origin v1.0.2026.1113
@@ -57,7 +57,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "==> 发布版本: $VERSION"
 
-      - name: 打包（自包含 + 框架依赖双包，随包生成 start.sh）
+      - name: 打包（服务端双包 + Windows 调试客户端，随包生成 start.sh）
         run: |
           set -euo pipefail
           chmod +x tools/release.sh
@@ -68,7 +68,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
           cd publish
-          sha256sum "efbm-${VERSION}-linux64.tar.gz" "efbm-${VERSION}-linux64-fdd.tar.gz" > SHA256SUMS.txt
+          sha256sum "efbm-${VERSION}-linux64.tar.gz" "efbm-${VERSION}-linux64-fdd.tar.gz" "efbm-device-api-tester-${VERSION}-win-x64.zip" > SHA256SUMS.txt
           cat > release-notes.md <<'EOF'
           ## 下载包说明
 
@@ -76,6 +76,7 @@ jobs:
           |---|---|
           | `efbm-版本-linux64.tar.gz` | **自包含版（推荐，宝塔首选）**：服务器无需安装 .NET 运行时 |
           | `efbm-版本-linux64-fdd.tar.gz` | 框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时 |
+          | `efbm-device-api-tester-版本-win-x64.zip` | Windows 折盒机接口调试客户端：替代 Postman，调用设备 §4~§8 入站接口，解压即用 |
 
           ## 部署要点
 
@@ -100,5 +101,6 @@ jobs:
           body_path: publish/release-notes.md
           files: |
             publish/*.tar.gz
+            publish/*.zip
             publish/SHA256SUMS.txt
           make_latest: true

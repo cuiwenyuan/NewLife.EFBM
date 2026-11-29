@@ -1,10 +1,11 @@
 #!/bin/bash
-# EFBM 发布打包脚本 —— 每次发版生成两种发布物 + start.sh + tar.gz
+# EFBM 发布打包脚本 —— 每次发版生成三种发布物 + start.sh + SHA256
 # 版本号遵循 NewLife 规则：主.次.年.MDD（如 1.0.2026.1113 = 2026年11月13日，MDD 月不补零）
 # 用法：./tools/release.sh [版本号]（缺省 = csproj 的 主.次 + 当天 年.MDD 自动生成）
 # 产物（publish/ 下）：
-#   efbm-<版本>-linux64.tar.gz       自包含版：服务器无需安装 .NET 运行时（推荐，宝塔首选）
-#   efbm-<版本>-linux64-fdd.tar.gz   框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时
+#   efbm-<版本>-linux64.tar.gz                  自包含版：服务器无需安装 .NET 运行时（推荐，宝塔首选）
+#   efbm-<版本>-linux64-fdd.tar.gz              框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时
+#   efbm-device-api-tester-<版本>-win-x64.zip   Windows WinForms 折盒机接口调试客户端（替代 Postman）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -70,9 +71,23 @@ package() { # $1=发布目录 $2=包文件名 —— 文件直接放包根目录
     echo "包: $2  $(ls -lh "$2" | awk '{print $5}')  SHA256: $(sha256sum "$2" | awk '{print $1}')"
 }
 
+package_win_zip() { # $1=发布目录 $2=zip 文件名 —— 用 Python zipfile 避免依赖 zip 命令
+    rm -f "$2"
+    python3 - "$1" "$2" <<'PY'
+import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for root, _, files in os.walk(src):
+        for name in files:
+            full = os.path.join(root, name)
+            z.write(full, os.path.relpath(full, src))
+PY
+    echo "包: $2  $(ls -lh "$2" | awk '{print $5}')  SHA256: $(sha256sum "$2" | awk '{print $1}')"
+}
+
 echo "==> 发布版本: ${VERSION}"
 
-echo "==> [1/2] 自包含版（linux-x64，服务器无需 .NET 运行时）"
+echo "==> [1/3] 自包含版（linux-x64，服务器无需 .NET 运行时）"
 OUT="publish/efbm"
 rm -rf "$OUT"   # publish 不清理输出目录，必须手动清，否则旧产物残留
 dotnet publish src/EFBM.Web/EFBM.Web.csproj -c Release -r linux-x64 --self-contained true -o "$OUT" -p:Version="$VERSION" -v q --nologo
@@ -80,7 +95,7 @@ write_start_sh "$OUT"
 [ -f "$OUT/EFBM.Web" ] && chmod +x "$OUT/EFBM.Web" 2>/dev/null || true
 package "$OUT" "publish/efbm-${VERSION}-linux64.tar.gz"
 
-echo "==> [2/2] 框架依赖版（需服务器已装 ASP.NET Core 10.x 运行时）"
+echo "==> [2/3] 框架依赖版（需服务器已装 ASP.NET Core 10.x 运行时）"
 OUT="publish/efbm-fdd"
 rm -rf "$OUT"   # publish 不清理输出目录，必须手动清，否则旧产物残留
 # 同样指定 linux-x64 但不自包含：只保留 linux-x64 原生库。
@@ -91,4 +106,10 @@ rm -f "$OUT/EFBM.Web.exe"   # Windows 宿主 apphost，Linux 上无用
 write_start_sh "$OUT"
 package "$OUT" "publish/efbm-${VERSION}-linux64-fdd.tar.gz"
 
-echo "==> 完成（两版 start.sh 内容一致，部署方式见《部署文档.md》§2.1 / §4）"
+echo "==> [3/3] Windows 折盒机接口调试客户端（WinForms / win-x64 自包含）"
+OUT="publish/device-api-tester"
+rm -rf "$OUT"   # publish 不清理输出目录，必须手动清，否则旧产物残留
+dotnet publish tools/DeviceApiTester/EFBM.DeviceApiTester.csproj -c Release -r win-x64 --self-contained true -o "$OUT" -p:Version="$VERSION" -v q --nologo
+package_win_zip "$OUT" "publish/efbm-device-api-tester-${VERSION}-win-x64.zip"
+
+echo "==> 完成（两版服务端 start.sh 内容一致，部署方式见《部署文档.md》§2.1 / §4；Windows 调试客户端解压即用）"

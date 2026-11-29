@@ -1,0 +1,604 @@
+[
+  {
+    "id": "4.1",
+    "group": "设备与工艺参数",
+    "title": "查询设备信息与当前生产状态",
+    "method": "GET",
+    "path": "/api/device/info",
+    "summary": "返回设备基础信息、运行状态、当前工单进度、折盒工时和网络信息。原控制状态、当前工单和设备状态查询已合并到本接口。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "4.2",
+    "group": "设备与工艺参数",
+    "title": "读取当前机型工艺模板",
+    "method": "GET",
+    "path": "/api/config",
+    "summary": "读取当前选择机型的默认动作模板。返回内容可用于核对新建方案所采用的工艺基线。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "4.3",
+    "group": "设备与工艺参数",
+    "title": "更新当前机型工艺模板",
+    "method": "PUT",
+    "path": "/api/config",
+    "summary": "整份覆盖当前选择流程类型的默认模板，不影响其他流程类型，也不会改写已存在方案的动作副本。说明：该接口按当前 App 选择机型写入；调用方需要切换目标机型时，应先在设备端完成机型选择。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "items",
+        "type": "object[]",
+        "required": "是",
+        "default": "—",
+        "description": "动作数组；至少 1 条。也兼容字段名 sequence、steps，或直接传根数组。",
+        "example": "[{\"code\": 19, \"params\": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], \"comment\": \"更新后的示例动作\"}]"
+      },
+      {
+        "location": "Body",
+        "name": "items[].code",
+        "type": "integer",
+        "required": "是",
+        "default": "—",
+        "description": "动作指令码，范围 0～255。",
+        "example": ""
+      },
+      {
+        "location": "Body",
+        "name": "items[].params",
+        "type": "integer[]",
+        "required": "是",
+        "default": "—",
+        "description": "动作参数；固定按 14 项处理，不足补 0、超出截断。",
+        "example": ""
+      },
+      {
+        "location": "Body",
+        "name": "items[].comment",
+        "type": "string",
+        "required": "否",
+        "default": "空字符串",
+        "description": "动作说明。",
+        "example": ""
+      }
+    ],
+    "bodyExample": "{\n  \"items\": [\n    {\n      \"code\": 19,\n      \"params\": [\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0\n      ],\n      \"comment\": \"更新后的示例动作\"\n    }\n  ]\n}"
+  },
+  {
+    "id": "5.1",
+    "group": "方案与生产控制",
+    "title": "查询方案列表",
+    "method": "GET",
+    "path": "/api/schemes",
+    "summary": "查询本地方案的基础盒体参数列表。说明：此接口成功响应不包含 timestamp 字段；完整盒型及机型过滤请使用 /api/box-settings。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "5.2",
+    "group": "方案与生产控制",
+    "title": "按名称查询方案",
+    "method": "GET",
+    "path": "/api/scheme?name=标准盒-A",
+    "summary": "按方案名称精确查询一个本地方案。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "name",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "方案名称，需进行 URL 编码；按本地名称精确匹配。",
+        "example": "标准盒-A"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "5.3",
+    "group": "方案与生产控制",
+    "title": "选择当前方案",
+    "method": "POST",
+    "path": "/api/scheme?name=标准盒-A",
+    "summary": "按名称选择方案，并将方案基础参数更新为 App 当前方案配置。说明：当前源码只更新本地当前方案配置，尚未实现向折盒机控制器真正下发完整方案参数。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "name",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "要选择的方案名称，需进行 URL 编码。",
+        "example": "标准盒-A"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "5.4",
+    "group": "方案与生产控制",
+    "title": "基础设备控制",
+    "method": "POST",
+    "path": "/api/control?action=0",
+    "summary": "通过数值动作执行启动、暂停、停止、复位或单步。该接口直接发送基础设备命令，不承担工单簿记流程。说明：成功响应不包含 data 和 timestamp 字段。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "action",
+        "type": "integer",
+        "required": "是",
+        "default": "—",
+        "description": "0=启动生产，1=暂停生产，2=停止，3=复位，4=单步。",
+        "example": "0"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "5.5",
+    "group": "方案与生产控制",
+    "title": "启动指定工单",
+    "method": "POST",
+    "path": "/api/control/start",
+    "summary": "校验并启动指定本地工单，等价触发首页开始按钮，并等待设备正常启动或拒绝启动的结论。说明：暂停后的工单再次调用 start，会从已完成数量基础上继续；首次开工时间不会被覆盖。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "orderId",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "已下发到本地的工单号。",
+        "example": "WO-20261113-001"
+      }
+    ],
+    "bodyExample": "{\n  \"orderId\": \"WO-20261113-001\"\n}"
+  },
+  {
+    "id": "5.6",
+    "group": "方案与生产控制",
+    "title": "停止生产",
+    "method": "POST",
+    "path": "/api/control/stop",
+    "summary": "等价点击首页停止按钮；进行中的工单恢复为 ACCEPTED，已完成数量保留。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "5.7",
+    "group": "方案与生产控制",
+    "title": "暂停生产",
+    "method": "POST",
+    "path": "/api/control/pause",
+    "summary": "暂停当前 RUNNING 工单，保留已完成数量。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "5.8",
+    "group": "方案与生产控制",
+    "title": "继续生产",
+    "method": "POST",
+    "path": "/api/control/resume",
+    "summary": "继续当前 PAUSED 工单，无需重传 orderId，从已完成数量基础上恢复生产。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "5.9",
+    "group": "方案与生产控制",
+    "title": "生产初始化",
+    "method": "POST",
+    "path": "/api/control/init",
+    "summary": "根据工单关联盒型执行生产初始化，等待设备尺寸初始化结果后返回。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "orderId",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "本地工单号；系统根据其 boxId 查找初始化方案。",
+        "example": "WO-20261113-001"
+      }
+    ],
+    "bodyExample": "{\n  \"orderId\": \"WO-20261113-001\"\n}"
+  },
+  {
+    "id": "5.10",
+    "group": "方案与生产控制",
+    "title": "设备复位",
+    "method": "POST",
+    "path": "/api/control/reset",
+    "summary": "等价点击首页复位按钮，等待设备复位结果；复位成功后会按设备状态自动确认/清除活动报警。",
+    "params": [],
+    "bodyExample": null
+  },
+  {
+    "id": "6.1",
+    "group": "工单与生产",
+    "title": "查询工单列表",
+    "method": "GET",
+    "path": "/api/orders?type=std",
+    "summary": "查询本地工单列表，可按工单下发时记录的流程类型过滤。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "type",
+        "type": "string",
+        "required": "否",
+        "default": "全部",
+        "description": "std、alien、three、three_no78、three_has78、std_f550_dadx；可用逗号多选，例如 std,three；不传、空值或 all 表示全部。",
+        "example": "std"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "6.2",
+    "group": "工单与生产",
+    "title": "新建或覆盖下发工单",
+    "method": "POST",
+    "path": "/api/orders",
+    "summary": "将工单写入本地数据库；同一 orderId 再次下发会覆盖原工单并重置完成数量及工时记录。说明：新建时 message 为 order accepted；覆盖已有工单时为 order updated。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "orderId",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "工单号，不能为空。",
+        "example": "WO-20261113-001"
+      },
+      {
+        "location": "Body",
+        "name": "boxId",
+        "type": "integer",
+        "required": "是",
+        "default": "—",
+        "description": "本地已存在的盒型/方案 ID，必须大于 0。",
+        "example": "1"
+      },
+      {
+        "location": "Body",
+        "name": "planQty",
+        "type": "integer",
+        "required": "是",
+        "default": "—",
+        "description": "计划生产数量，必须大于 0。",
+        "example": "1000"
+      },
+      {
+        "location": "Body",
+        "name": "dueTime",
+        "type": "string",
+        "required": "否",
+        "default": "空字符串",
+        "description": "截止时间，建议 ISO8601；启动时按该值进行超期校验。",
+        "example": "2026-11-14T18:00:00+08:00"
+      },
+      {
+        "location": "Body",
+        "name": "operator",
+        "type": "string",
+        "required": "否",
+        "default": "空字符串",
+        "description": "操作员。",
+        "example": "张三"
+      },
+      {
+        "location": "Body",
+        "name": "type",
+        "type": "string",
+        "required": "否",
+        "default": "当前流程类型",
+        "description": "std、alien、three、three_no78、three_has78、std_f550_dadx；不传时按下发时的当前流程类型记录。",
+        "example": "std"
+      }
+    ],
+    "bodyExample": "{\n  \"orderId\": \"WO-20261113-001\",\n  \"boxId\": 1,\n  \"planQty\": 1000,\n  \"dueTime\": \"2026-11-14T18:00:00+08:00\",\n  \"operator\": \"张三\",\n  \"type\": \"std\"\n}"
+  },
+  {
+    "id": "6.3",
+    "group": "工单与生产",
+    "title": "查询单个工单生产记录",
+    "method": "GET",
+    "path": "/api/production?orderId=WO-20261113-001",
+    "summary": "按工单号查询工单全部对外业务字段和生产进度。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "orderId",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "要查询的工单号。",
+        "example": "WO-20261113-001"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "7.1",
+    "group": "盒型设置",
+    "title": "查询盒型列表",
+    "method": "GET",
+    "path": "/api/box-settings?type=std",
+    "summary": "查询本地盒型的基础参数、流程类型及关联参数是否已配置。说明：响应的 scheme（data[] 每项）包含「备注」（remark）字段，取自 information.remark（lg.db v5 新增）；迁移前的老方案 remark 为空串。备注仅在本机「方案管理页」维护，HTTP 接口只读展示。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "type",
+        "type": "string",
+        "required": "否",
+        "default": "全部",
+        "description": "std、alien、three、three_no78、three_has78、std_f550_dadx；可逗号多选；不传、空值或 all 表示全部。",
+        "example": "std"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "7.2",
+    "group": "盒型设置",
+    "title": "导入完整盒型",
+    "method": "PUT",
+    "path": "/api/box-settings",
+    "summary": "新建或整份覆盖盒型。可一次导入基础参数、电机参数、折叠参数和动作序列。说明：也兼容直接传入导出接口的完整响应包；当根对象没有 scheme 时，会读取根对象中的 data。说明：标有“是*”的字段表示：只有父级 sequence 数组传入时才要求每个动作项必填。说明：请求 scheme.remark 为可选字段。不传或传 JSON null = 保留库中已有备注（新建方案则无备注）；传字符串 = 覆盖写入，传空串 = 清空备注。备注随盒型导出/导入闭环回传，取自 information.remark（lg.db v5 新增）。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "scheme",
+        "type": "object",
+        "required": "是",
+        "default": "—",
+        "description": "盒型基础对象。",
+        "example": "{\"id\": 0, \"name\": \"标准盒-A\", \"length\": 300, \"width\": 200, \"height\": 100, \"width2\": 180, \"thick\": 3, \"pV\": 50, \"mode\": 0, \"remark\": \"\", \"type\": \"std\"}"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.id",
+        "type": "String",
+        "required": "否",
+        "default": "0",
+        "description": "已存在 ID 时覆盖；不存在、0 或缺省时新建并自动生成 ID。",
+        "example": "0"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.name",
+        "type": "string",
+        "required": "是",
+        "default": "—",
+        "description": "方案名称，不能为空，且不能与其他方案重名。",
+        "example": "标准盒-A"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.length",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "300"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.width",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "200"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.height",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "100"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.width2",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "180"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.thick",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "3"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.pV",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "50"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.mode",
+        "type": "integer",
+        "required": "新建必填",
+        "default": "覆盖时沿用原值",
+        "description": "盒型基础整数参数。",
+        "example": "0"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.type",
+        "type": "string",
+        "required": "否",
+        "default": "新建取当前流程类型；覆盖沿用原值",
+        "description": "std、alien、three、three_no78、three_has78、std_f550_dadx。",
+        "example": "std"
+      },
+      {
+        "location": "Body",
+        "name": "scheme.remark",
+        "type": "string",
+        "required": "否",
+        "default": "（不传保留原备注）",
+        "description": "方案备注；不传或 JSON null=保留库中已有备注（新建则无备注），传字符串覆盖，传空串=清空。",
+        "example": ""
+      },
+      {
+        "location": "Body",
+        "name": "motorParams",
+        "type": "integer[40]",
+        "required": "否",
+        "default": "保留原值",
+        "description": "电机参数；不足补 0、超出截断；整份 65535 表示未配置并清除原参数行。",
+        "example": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      {
+        "location": "Body",
+        "name": "foldParams",
+        "type": "integer[39]",
+        "required": "否",
+        "default": "保留原值",
+        "description": "折叠参数；不足补 0、超出截断；整份 65535 表示未配置并清除原参数行。",
+        "example": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"
+      },
+      {
+        "location": "Body",
+        "name": "sequence",
+        "type": "object[]",
+        "required": "否",
+        "default": "保留原值",
+        "description": "动作序列；传入后整份替换，空数组表示清空。",
+        "example": "[{\"code\": 19, \"params\": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], \"comment\": \"示例动作\"}]"
+      },
+      {
+        "location": "Body",
+        "name": "sequence[].code",
+        "type": "integer",
+        "required": "是*",
+        "default": "—",
+        "description": "sequence 传入时每项必填，范围 0～255。",
+        "example": ""
+      },
+      {
+        "location": "Body",
+        "name": "sequence[].params",
+        "type": "integer[]",
+        "required": "是*",
+        "default": "—",
+        "description": "sequence 传入时每项必填；按 14 项处理，不足补 0、超出截断。",
+        "example": ""
+      },
+      {
+        "location": "Body",
+        "name": "sequence[].comment",
+        "type": "string",
+        "required": "否",
+        "default": "空字符串",
+        "description": "动作说明。",
+        "example": ""
+      }
+    ],
+    "bodyExample": "{\n  \"scheme\": {\n    \"id\": 0,\n    \"name\": \"标准盒-A\",\n    \"length\": 300,\n    \"width\": 200,\n    \"height\": 100,\n    \"width2\": 180,\n    \"thick\": 3,\n    \"pV\": 50,\n    \"mode\": 0,\n    \"remark\": \"\",\n    \"type\": \"std\"\n  },\n  \"motorParams\": [\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0\n  ],\n  \"foldParams\": [\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0,\n    0\n  ],\n  \"sequence\": [\n    {\n      \"code\": 19,\n      \"params\": [\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0,\n        0\n      ],\n      \"comment\": \"示例动作\"\n    }\n  ]\n}"
+  },
+  {
+    "id": "7.3",
+    "group": "盒型设置",
+    "title": "导出完整盒型",
+    "method": "GET",
+    "path": "/api/box-settings/{id}",
+    "summary": "按方案 ID 导出完整盒型，返回 data 可直接修改后作为导入接口请求体。说明：导出的 scheme 包含「备注」（remark）字段，可把 data 原样回传导入接口：remark 不传/null 则保留原备注，传空串则清空；备注取自 information.remark（lg.db v5 新增），仅在本机「方案管理页」维护。",
+    "params": [
+      {
+        "location": "Path",
+        "name": "id",
+        "type": "String",
+        "required": "是",
+        "default": "—",
+        "description": "方案 ID，必须为大于 0 的整数。",
+        "example": "1"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "8.1",
+    "group": "故障管理",
+    "title": "查询历史故障",
+    "method": "GET",
+    "path": "/api/faults?page=1&size=20&active=true",
+    "summary": "按发生时间倒序查询故障历史；故障确认或清除不会删除历史记录。",
+    "params": [
+      {
+        "location": "Query",
+        "name": "page",
+        "type": "integer",
+        "required": "否",
+        "default": "1",
+        "description": "页码，从 1 开始；小于 1 时按 1 处理，非法值使用默认值。",
+        "example": "1"
+      },
+      {
+        "location": "Query",
+        "name": "size",
+        "type": "integer",
+        "required": "否",
+        "default": "20",
+        "description": "每页条数，最大 100；小于 1 或非法时使用 20。",
+        "example": "20"
+      },
+      {
+        "location": "Query",
+        "name": "active",
+        "type": "boolean",
+        "required": "否",
+        "default": "false",
+        "description": "true、1、yes 或 y 表示只查未清除故障；其他值或不传表示全部。",
+        "example": "true"
+      }
+    ],
+    "bodyExample": null
+  },
+  {
+    "id": "8.2",
+    "group": "故障管理",
+    "title": "确认报警",
+    "method": "POST",
+    "path": "/api/faults/ack",
+    "summary": "将指定故障标记为已确认，不删除记录，也不直接改变 active 状态。说明：Body 与 Query 二选一即可；设备恢复并满足清除条件时，active 才会变为 false。",
+    "params": [
+      {
+        "location": "Body",
+        "name": "faultId",
+        "type": "string",
+        "required": "是*",
+        "default": "—",
+        "description": "要确认的故障编号；空请求体时可改用 Query 参数 faultId。",
+        "example": "F-20261113-0001"
+      },
+      {
+        "location": "Query",
+        "name": "faultId",
+        "type": "string",
+        "required": "是*",
+        "default": "—",
+        "description": "Body 未提供 faultId 时使用的替代参数。",
+        "example": "F-20261113-0001"
+      }
+    ],
+    "bodyExample": "{\n  \"faultId\": \"F-20261113-0001\"\n}"
+  }
+]

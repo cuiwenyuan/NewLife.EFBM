@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 覆盖仓库级 net10.0：本工具是 Windows 桌面程序，发版时在 Linux 上交叉构建 -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyTitle>EFBM 折盒机接口调试客户端</AssemblyTitle>
+    <Description>替代 Postman，调用折盒机 Android 服务端 §4~§8 入站接口的专属 WinForms 工具</Description>
+    <!-- Version 基号；发版脚本以 -p:Version 注入 NewLife 规则完整版本号 -->
+    <Version>1.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="endpoints.json" LogicalName="EFBM.DeviceApiTester.endpoints.json" />
+  </ItemGroup>
+
+</Project>
