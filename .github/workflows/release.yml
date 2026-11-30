@@ -87,8 +87,9 @@ jobs:
 
           - 包内文件在**根目录**（无外层文件夹），解压到站点目录即可
           - 统一入口 `bash start.sh`，宝塔「.Net项目」模块启动命令填它（见《部署文档.md》§4）
-          - 持久配置放**面板环境变量**或 `appsettings.Production.json`，勿改 start.sh（每次发版被覆盖）
-          - MySQL 连接串：面板环境变量设置 `XCode_EFBM` / `XCode_Membership` 即可，缺省 SQLite 零依赖起步
+          - **配置只改一个文件**：`appsettings.Production.json`（连接串 / Redis / 鉴权 / 日志目录）
+          - 不需要配环境变量，宝塔「.Net 项目」面板没有这一栏；改完在面板点「重启」
+          - 服务器没装 MySQL 也能先跑通：把两个连接串换成该文件里注释掉的 SQLite 两行
 
           ## 校验和（SHA256）
 
