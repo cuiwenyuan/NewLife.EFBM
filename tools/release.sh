@@ -27,31 +27,18 @@ cat > "$1/start.sh" <<'EOF'
 #!/bin/bash
 # EFBM 启动脚本（发布时由 tools/release.sh 自动生成，勿手工改动后覆盖）
 # 用法：bash start.sh   或   ./start.sh
-# ⚠️ 本脚本每次发版都会被新包覆盖：持久性配置请放宝塔面板「环境变量」或
-#    appsettings.Production.json（升级时保留），不要只改在这里。
-# 配置优先级：面板环境变量 / 此处 export > appsettings.Production.json > appsettings.json
-# 环境变量均可从外部覆盖：
-#   ASPNETCORE_ENVIRONMENT / ASPNETCORE_URLS / XCode_EFBM / XCode_Membership / EFBM__* 等
+#
+# 配置全部在 appsettings.Production.json 里，本脚本不写任何业务配置：
+#   连接串 / Redis / 鉴权 / 日志目录 → 改同目录的 appsettings.Production.json
+#   改完在面板里点「重启」即可。不需要配环境变量，宝塔「.Net 项目」面板也没有这一栏。
+#
+# 本脚本只做两件部署层面的事（均可被外部环境变量覆盖）：
+#   ASPNETCORE_ENVIRONMENT  默认 Production，决定加载 appsettings.Production.json
+#   ASPNETCORE_URLS         默认只监听 127.0.0.1:5000，由 Nginx / IIS 反代对外
 cd "$(dirname "$0")" || exit 1
 
 export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Production}"
 export ASPNETCORE_URLS="${ASPNETCORE_URLS:-http://127.0.0.1:5000}"
-
-# 连接串缺省 SQLite（零依赖起步，首次启动自动建表）。
-# 生产 MySQL：在面板环境变量里设置 XCode_EFBM / XCode_Membership 即可覆盖，例如
-#   XCode_EFBM="Server=127.0.0.1;Port=3306;Database=EFBM;Uid=efbm;Pwd=强密码;Provider=MySql"
-export XCode_EFBM="${XCode_EFBM:-Data Source=$PWD/EFBM.db;Provider=SQLite}"
-export XCode_Membership="${XCode_Membership:-Data Source=$PWD/Membership.db;Provider=SQLite}"
-
-# 请求日志目录（生产建议绝对路径）
-export EFBM__RequestLog__Directory="${EFBM__RequestLog__Directory:-$PWD/logs/api}"
-mkdir -p logs/api
-
-# ── 常用开关（按需取消注释；也可配到宝塔面板「.Net项目」的环境变量里，效果相同）──
-# export EFBM__RedisEnabled=false          # 纯日志模式：不连 Redis，数据只进文本日志与 SQLite（服务器没装 Redis 时建议打开）
-# export EFBM__RedisServer=127.0.0.1:6379  # Redis 地址（默认即此，可改）
-# export EFBM__RedisPassword=              # Redis 密码
-# export EFBM__AuthMode=Anonymous          # 业务鉴权模式；外网必须 AppKeyAppSecret 或 Basic，禁止 Anonymous
 
 # 自包含版：直接运行（chmod 兜底修复 Windows 打包丢失的可执行位）；
 # 框架依赖版：回退 dotnet（服务器需已装 ASP.NET Core 10.x 运行时，dotnet --info 核对）
