@@ -52,22 +52,15 @@ jobs:
           EFBM_TEST_MYSQL_APP: 'Server=127.0.0.1;Port=3306;Database={0};Uid=efbm;Pwd=Efbm@2026dev;Provider=MySql'
         run: |
           set -uo pipefail
-          mkdir -p TestResults
-          dotnet test EFBM.sln -c Release --nologo \
-            --logger "trx;LogFileName=results.trx" --results-directory TestResults 2>&1 | tee test.log
+          dotnet test EFBM.sln -c Release --nologo 2>&1 | tee test.log
           rc=${PIPESTATUS[0]}
           [ "$rc" -eq 0 ] && exit 0
 
-          # 失败时把关键信息转成 annotation：直接显示在 Checks 页面，不必登录翻日志
-          if [ -f TestResults/results.trx ]; then
-            grep -oP '<UnitTestResult[^>]*outcome="Failed"[^>]*>' TestResults/results.trx \
-              | grep -oP 'testName="[^"]+"' | sed 's/testName="//; s/"$//' | sort -u | head -40 \
-              | while IFS= read -r name; do echo "::error title=失败用例::$name"; done
-          else
-            echo "::error title=构建失败::未生成测试结果，见下方编译错误"
-            grep -aE "error [A-Z]+[0-9]+" test.log | head -20 \
-              | while IFS= read -r line; do echo "::error title=编译::$line"; done
-          fi
+          # 失败时把用例名转成 annotation：直接显示在 Checks 页面，不必登录翻日志
+          grep -aE "^[[:space:]]+Failed " test.log \
+            | sed 's/^[[:space:]]*Failed //; s/ \[.*$//; s/^.*\]  *//' \
+            | sort -u | head -40 \
+            | while IFS= read -r name; do echo "::error title=失败用例::$name"; done
           echo "===== 输出尾部 ====="
-          tail -30 test.log
+          tail -40 test.log
           exit 1

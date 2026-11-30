@@ -74,8 +74,45 @@ public sealed class MySqlIntegrationTests : IDisposable
         XCodeSetting.Current.Migration = Migration.On;
         XCodeSetting.Current.ShowSQL = false;
         _dal = DAL.Create("EFBM");
+
+        // XCode 的建表是**异步**的：CheckTables 只把任务排进队列就返回，紧接着执行 SQL 会撞
+        // 「Table 'efbm_mysqltest_xxx.device' doesn't exist」。Windows 本机因为够快没暴露，
+        // Linux runner 上 3 个用例必现。与 Program.cs 同一套做法：先逐个触发实体反向工程
+        // （实体静态构造未触发时 InitConnection 拿到的是空清单，一张表都不建），再轮询到表可查。
+        InitEntities();
         _dal.CheckTables();
+        WaitTables(12, TimeSpan.FromSeconds(30));
     }
+
+    /// <summary>主动触发 12 个实体的反向工程。</summary>
+    private static void InitEntities()
+    {
+        foreach (var type in typeof(Device).Assembly.GetTypes())
+        {
+            if (type.IsAbstract || type.IsInterface || !typeof(IEntity).IsAssignableFrom(type)) continue;
+
+            EntityFactory.InitEntity(type);
+        }
+    }
+
+    /// <summary>轮询 information_schema 直到期望的表数真正可查。</summary>
+    /// <param name="expected">期望表数。</param>
+    /// <param name="timeout">最长等待时间。</param>
+    private void WaitTables(Int32 expected, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (TableCount() >= expected) return;
+            Thread.Sleep(200);
+        }
+
+        throw new InvalidOperationException($"MySQL 建表超时：{_db} 在 {timeout.TotalSeconds} 秒内只建出 {TableCount()} / {expected} 张表");
+    }
+
+    /// <summary>当前库里已有的表数。</summary>
+    private Int64 TableCount() => _dal.ExecuteScalar<Int64>(
+        $"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{_db}'", CommandType.Text, null);
 
     public void Dispose()
     {
