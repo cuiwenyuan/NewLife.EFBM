@@ -57,6 +57,11 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "==> 发布版本: $VERSION"
 
+      - name: 全量单元测试（发版门禁，失败即终止发布）
+        run: |
+          set -euo pipefail
+          dotnet test EFBM.sln -c Release --nologo
+
       - name: 打包（服务端双包 + Windows 调试客户端，随包生成 start.sh）
         run: |
           set -euo pipefail

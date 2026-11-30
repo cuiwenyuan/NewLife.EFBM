@@ -16,17 +16,27 @@ namespace EFBM.Web.Security;
 public sealed class AuditContextMiddleware
 {
     private readonly RequestDelegate _next;
+    private readonly Func<IUser> _userAccessor;
 
-    /// <summary>构造中间件。</summary>
+    /// <summary>构造中间件，登录用户取魔方的 ManageProvider.User。</summary>
     /// <param name="next">后续管道。</param>
-    public AuditContextMiddleware(RequestDelegate next) => _next = next ?? throw new ArgumentNullException(nameof(next));
+    public AuditContextMiddleware(RequestDelegate next) : this(next, () => ManageProvider.User) { }
+
+    /// <summary>构造中间件，可注入登录用户取值方式（测试用，生产由 DI 选单参构造）。</summary>
+    /// <param name="next">后续管道。</param>
+    /// <param name="userAccessor">当前登录用户访问器；返回 null 表示匿名。</param>
+    public AuditContextMiddleware(RequestDelegate next, Func<IUser> userAccessor)
+    {
+        _next = next ?? throw new ArgumentNullException(nameof(next));
+        _userAccessor = userAccessor ?? throw new ArgumentNullException(nameof(userAccessor));
+    }
 
     /// <summary>压入操作人并执行后续管道。</summary>
     /// <param name="context">HTTP 上下文。</param>
     /// <returns>异步任务。</returns>
     public async Task InvokeAsync(HttpContext context)
     {
-        var user = ManageProvider.User;
+        var user = _userAccessor();
         var auditUser = user == null
             ? AuditUser.System
             : new AuditUser(user.ID, user.Name, ResolveClientIp(context));

@@ -87,6 +87,15 @@ PY
 
 echo "==> 发布版本: ${VERSION}"
 
+# 发版门禁：测试不过不允许打包（与 GitHub Actions 的 release.yml 保持一致）。
+# 紧急情况下可设 SKIP_TESTS=1 跳过，但发布物与 CI 产物不再等价，务必在 Release 说明中注明。
+if [ "${SKIP_TESTS:-0}" = "1" ]; then
+    echo "==> ⚠️ 已跳过全量单元测试（SKIP_TESTS=1），与 CI 门禁不等价"
+else
+    echo "==> [0/3] 全量单元测试（发版门禁）"
+    dotnet test EFBM.sln -c Release --nologo
+fi
+
 echo "==> [1/3] 自包含版（linux-x64，服务器无需 .NET 运行时）"
 OUT="publish/efbm"
 rm -rf "$OUT"   # publish 不清理输出目录，必须手动清，否则旧产物残留
