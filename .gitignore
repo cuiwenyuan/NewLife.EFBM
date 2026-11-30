@@ -33,3 +33,6 @@ appsettings.Local.json
 
 # WorkBuddy 项目辅助目录（会话记忆与个人助手数据）
 .workbuddy/
+
+# 本地数据库备份（含真实数据，不入库；迁移脚本在 Doc/sql/ 里）
+backups/

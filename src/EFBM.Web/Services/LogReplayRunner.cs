@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EFBM.Core;
+using EFBM.Data.Audit;
 using NewLife.Log;
 
 namespace EFBM.Web.Services;
@@ -62,6 +63,10 @@ public static class LogReplayRunner
                 total++;
                 var message = BuildMessage(entry);
                 if (message == null) { skipped++; continue; }
+
+                // 审计身份：回灌的是设备原始报文，与 Redis 消费链路一样压入 device:设备号（含日志里的来源 IP），
+                // 覆盖落库与可能的死信写入整条链路；否则会回落 system，现场无法从审计列追到设备。
+                using var auditScope = AuditContext.PushDevice(message.DeviceId, message.SourceIp);
 
                 try
                 {
