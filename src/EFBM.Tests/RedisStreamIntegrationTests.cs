@@ -199,7 +199,14 @@ public sealed class RedisStreamIntegrationTests
 
         try
         {
-            for (var i = 0; i < 3; i++) await queue.AddAsync(CreateMessage());
+            // Stream ID 是毫秒精度，且裁剪阈值取「最后一条已确认消息」的毫秒前缀——同一毫秒内的
+            // 消息正好落在边界上不会被 XTRIM MINID 删除。CI 上三条消息往往 1ms 内写完，裁剪量
+            // 就是 0，用例误判失败（本机跨毫秒所以一直过）。这里刻意拉开毫秒，让断言只依赖逻辑。
+            for (var i = 0; i < 3; i++)
+            {
+                await queue.AddAsync(CreateMessage());
+                if (i < 2) await Task.Delay(10);
+            }
 
             var taken = await queue.TakeAsync(options.PersistGroup, "consumer-t", 10);
             foreach (var item in taken) await queue.AckAsync(options.PersistGroup, item.StreamId);

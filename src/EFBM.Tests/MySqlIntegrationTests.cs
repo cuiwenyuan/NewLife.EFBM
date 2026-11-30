@@ -130,6 +130,18 @@ public sealed class MySqlIntegrationTests : IDisposable
         => _dal.ExecuteScalar<Int64>($"SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='{_db}' AND {where}",
             CommandType.Text, null);
 
+    /// <summary>设备表物理名。</summary>
+    /// <remarks>
+    /// 必须从实体元数据取，不能写死小写：Model.xml 里是 <c>Device</c>（PascalCase），
+    /// Windows 的 MySQL <c>lower_case_table_names=1</c> 会把表落成小写，所以本机写
+    /// <c>device</c> 也能跑；Linux 默认 <c>=0</c>，表就叫 <c>Device</c>，小写引用直接报
+    /// 「Table doesn't exist」——这是 CI 上一挂三个用例的真正原因。
+    /// </remarks>
+    private static String DeviceTable => Device.Meta.Table.DataTable.TableName;
+
+    /// <summary>原始报文表物理名，同样取自实体元数据。</summary>
+    private static String RawTable => DeviceEventRaw.Meta.Table.DataTable.TableName;
+
     [MySqlFact(DisplayName = "MySQL矩阵_空库自动建表_十二表主键与审计字段齐全")]
     public void AutoCreate_AllTablesWithIdentityAndAuditColumns()
     {
@@ -151,10 +163,10 @@ public sealed class MySqlIntegrationTests : IDisposable
         // 用裸 SQL 验证数据库第二道防线；实体插入时 XCode 会显式写 bool 默认 false，
         // 不会落到 Enable 的数据库默认 true，这是 XCode 行为而非 DDL 缺陷。
         var deviceId = $"MYSQL-{Guid.NewGuid():N}"[..20];
-        _dal.Execute($"INSERT INTO device (DeviceId,Name,CreateTime,UpdateTime) VALUES ('{deviceId}','矩阵测试',NOW(),NOW())");
+        _dal.Execute($"INSERT INTO {DeviceTable} (DeviceId,Name,CreateTime,UpdateTime) VALUES ('{deviceId}','矩阵测试',NOW(),NOW())");
 
         var row = _dal.ExecuteScalar<String>(
-            $"SELECT CONCAT(Enable,'|',Deleted,'|',SortCode,'|',CreateUserName,'|',CreateIP) FROM device WHERE DeviceId='{deviceId}'",
+            $"SELECT CONCAT(Enable,'|',Deleted,'|',SortCode,'|',CreateUserName,'|',CreateIP) FROM {DeviceTable} WHERE DeviceId='{deviceId}'",
             CommandType.Text, null);
 
         Assert.StartsWith("1|0|0|system|", row);
@@ -203,8 +215,8 @@ public sealed class MySqlIntegrationTests : IDisposable
         Assert.Equal(1, result.Updated);
 
         // 直查库绕开 XCode 进程级实体缓存（各测试库 Id 都从 1 开始，FindById 会串档）
-        var ext = _dal.ExecuteScalar<String>($"SELECT ExtJson FROM deviceeventraw WHERE Id={raw.Id}", CommandType.Text, null);
-        var rawJson = _dal.ExecuteScalar<String>($"SELECT RawJson FROM deviceeventraw WHERE Id={raw.Id}", CommandType.Text, null);
+        var ext = _dal.ExecuteScalar<String>($"SELECT ExtJson FROM {RawTable} WHERE Id={raw.Id}", CommandType.Text, null);
+        var rawJson = _dal.ExecuteScalar<String>($"SELECT RawJson FROM {RawTable} WHERE Id={raw.Id}", CommandType.Text, null);
 
         Assert.Contains("boxType", ext);
         Assert.Contains("A7", ext);
@@ -215,11 +227,11 @@ public sealed class MySqlIntegrationTests : IDisposable
     [MySqlFact(DisplayName = "MySQL矩阵_缺列时_强制重检自动补齐规范字段")]
     public void MissingColumn_IsAddedBySetTables()
     {
-        _dal.Execute("ALTER TABLE device DROP COLUMN SortCode");
-        Assert.Equal(0, Count("TABLE_NAME='device' AND COLUMN_NAME='SortCode'"));
+        _dal.Execute($"ALTER TABLE {DeviceTable} DROP COLUMN SortCode");
+        Assert.Equal(0, Count($"TABLE_NAME='{DeviceTable}' AND COLUMN_NAME='SortCode'"));
 
         _dal.SetTables(Device.Meta.Table.DataTable);
 
-        Assert.Equal(1, Count("TABLE_NAME='device' AND COLUMN_NAME='SortCode'"));
+        Assert.Equal(1, Count($"TABLE_NAME='{DeviceTable}' AND COLUMN_NAME='SortCode'"));
     }
 }
