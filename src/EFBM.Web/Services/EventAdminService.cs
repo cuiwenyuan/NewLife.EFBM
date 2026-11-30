@@ -312,7 +312,7 @@ public sealed class EventQueryService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var entity = DeviceEventRaw.FindById(id);
+        var entity = AdminLookups.Raw(id);
         if (entity == null) return Task.FromResult<EventRawDetail>(null);
 
         return Task.FromResult(new EventRawDetail
@@ -370,7 +370,7 @@ public sealed class EventQueryService
     public Task<DeadLetter> GetDeadLetterAsync(Int64 id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(DeadLetter.FindById(id));
+        return Task.FromResult(AdminLookups.Dead(id));
     }
 
     /// <summary>把过滤条件组合成 XCode 表达式；全部为空时返回 <c>null</c>（不限）。</summary>
@@ -540,7 +540,7 @@ public sealed class EventReplayService
     /// <returns>重放结果。</returns>
     public async Task<ReplayResult> ReplayEventAsync(Int64 id, String operatorName, CancellationToken cancellationToken = default)
     {
-        var entity = DeviceEventRaw.FindById(id);
+        var entity = AdminLookups.Raw(id);
         if (entity == null) return ReplayResult.Fail("记录不存在");
 
         var blocked = CheckEnabled();
@@ -638,7 +638,7 @@ public sealed class EventReplayService
     /// <returns>重放结果。</returns>
     public async Task<ReplayResult> ReplayDeadLetterAsync(Int64 id, String operatorName, CancellationToken cancellationToken = default)
     {
-        var entity = DeadLetter.FindById(id);
+        var entity = AdminLookups.Dead(id);
         if (entity == null) return ReplayResult.Fail("死信记录不存在");
 
         var blocked = CheckEnabled();
@@ -684,7 +684,7 @@ public sealed class EventReplayService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var entity = DeviceEventRaw.FindById(id);
+        var entity = AdminLookups.Raw(id);
         if (entity == null) return Task.FromResult(false);
 
         entity.HandleStatus = handleStatus;
@@ -729,4 +729,23 @@ public sealed class EventReplayService
 
         return ReplayResult.Ok(message, streamId);
     }
+}
+
+/// <summary>后台管理读库入口：统一绕开 XCode 生成的 <c>FindById</c> 实体缓存。</summary>
+/// <remarks>
+/// <c>FindById</c> 在 <c>Meta.Session.Count&lt;1000</c> 时先查进程级实体缓存，清缓存后首次访问仍可能拿到旧快照；
+/// 多测试库共用连接名、主键统一自增时尤其容易撞同号记录。后台详情 / 标记 / 重放必须读到数据库当前状态，
+/// 因此按主键走表达式直查，不走缓存。
+/// </remarks>
+internal static class AdminLookups
+{
+    /// <summary>按主键直查原始报文。</summary>
+    /// <param name="id">原始报文主键。</param>
+    /// <returns>实体；不存在时为 <c>null</c>。</returns>
+    public static DeviceEventRaw Raw(Int64 id) => DeviceEventRaw.Find(DeviceEventRaw._.Id == id);
+
+    /// <summary>按主键直查死信。</summary>
+    /// <param name="id">死信主键。</param>
+    /// <returns>实体；不存在时为 <c>null</c>。</returns>
+    public static DeadLetter Dead(Int64 id) => DeadLetter.Find(DeadLetter._.Id == id);
 }

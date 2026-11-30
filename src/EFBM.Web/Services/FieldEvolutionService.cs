@@ -31,7 +31,7 @@ public sealed class FieldRegistryEntry
     public String Source { get; init; }
 
     /// <summary>登记表主键；代码字典为 <c>null</c>。</summary>
-    public Int32? DictId { get; init; }
+    public Int64? DictId { get; init; }
 
     /// <summary>备注。</summary>
     public String Remark { get; init; }
@@ -266,7 +266,7 @@ public sealed class FieldEvolutionService
     /// <param name="operatorName">操作人（写日志）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>登记结果。</returns>
-    public Task<FieldRegisterResult> RegisterAsync(Int32 dictId, String eventName, String fieldName, String displayName,
+    public Task<FieldRegisterResult> RegisterAsync(Int64 dictId, String eventName, String fieldName, String displayName,
         String jsonType, Boolean solidified, String remark, String operatorName, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -321,7 +321,7 @@ public sealed class FieldEvolutionService
     /// <param name="operatorName">操作人（写日志）。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>是否删除成功。</returns>
-    public Task<Boolean> DeleteAsync(Int32 id, String operatorName, CancellationToken cancellationToken = default)
+    public Task<Boolean> DeleteAsync(Int64 id, String operatorName, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 

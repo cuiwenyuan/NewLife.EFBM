@@ -12,5 +12,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("消费链路落库的产量数据，按事件时间排序；数据来自设备上报，页面只读。")]
 public class ProductionRecordController : ReadOnlyEntityController<ProductionRecord>
 {
-    static ProductionRecordController() => ListFields.RemoveField("ExtJson");
+    ProductionRecordController()
+    {
+        ListFields.RemoveField("ExtJson");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
+    }
 }

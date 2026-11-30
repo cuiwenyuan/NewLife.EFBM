@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using EFBM.Core;
+using EFBM.Data.Audit;
 using NewLife.Log;
 
 namespace EFBM.Web.Consumers;
@@ -131,6 +132,11 @@ public sealed class PersistConsumerService : BackgroundService
     /// <summary>处理单条消息：成功 Ack；失败计重试；超限先入死信再 Ack。</summary>
     private async Task HandleOneAsync(QueueMessage message, CancellationToken cancellationToken)
     {
+        // 审计身份：设备报文落库没有登录用户，压入 device:设备号（含来源 IP），
+        // 作用域覆盖落库 + 死信写入整条链路，使每张表的 Create/Update 审计列都记录真实设备来源。
+        var envelope = message.Message;
+        using var auditScope = AuditContext.PushDevice(envelope?.DeviceId, envelope?.SourceIp);
+
         try
         {
             var outcome = await _persist.PersistAsync(message.Message, message.StreamId, cancellationToken).ConfigureAwait(false);

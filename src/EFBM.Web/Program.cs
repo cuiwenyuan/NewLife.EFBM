@@ -88,6 +88,10 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// 审计上下文：认证之后压入「当前登录用户 + 来源 IP」，UseCube 之前注册，后台实体页的增删改
+// 才能由 AuditStamp 从上下文取到真实操作人。设备上报无登录用户，回落 system，消费链路另压 device:设备号。
+app.UseMiddleware<EFBM.Web.Security.AuditContextMiddleware>();
+
 // 业务菜单从「系统管理」树迁到独立的「电动折盒机」树（独立 Efbm Area），必须在 UseCube 扫描前执行。
 // 保留菜单 ID，现场配过的角色权限串（菜单ID#权限位）不受影响；幂等，已是新结构则跳过。
 EfbmMenuMigrator.Migrate();

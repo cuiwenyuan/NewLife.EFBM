@@ -62,13 +62,35 @@ public class ModelXmlTests
         Assert.Contains("DeviceId", UniqueIndexes("AppCredential"));
     }
 
-    [Fact(DisplayName = "模型_原始报文与逐件明细_按时间分片")]
-    public void RawAndPieceTables_AreTimeSharded()
+    [Fact(DisplayName = "模型_全部业务表主键统一Int64自增Id")]
+    public void AllTables_PrimaryKey_IsIdentityInt64Id()
     {
-        foreach (var table in new[] { "DeviceEventRaw", "ProductionRecord" })
+        // 审计字段规范要求主键铁律：全部业务表统一自增整数 Id。
+        foreach (var table in Doc.Descendants(Ns + "Table"))
         {
-            var id = Table(table).Descendants(Ns + "Column").First(e => (String)e.Attribute("Name") == "Id");
-            Assert.Equal("time", (String)id.Attribute("DataScale"));
+            var id = table.Descendants(Ns + "Column").First(e => (String)e.Attribute("Name") == "Id");
+            Assert.Equal("Int64", (String)id.Attribute("DataType"));
+            Assert.Equal("True", (String)id.Attribute("Identity"));
+            Assert.Equal("True", (String)id.Attribute("PrimaryKey"));
+            Assert.Null((String)id.Attribute("DataScale"));
+        }
+    }
+
+    [Fact(DisplayName = "模型_全部业务表齐备13个规范字段")]
+    public void AllTables_HaveAuditColumns()
+    {
+        var required = new[]
+        {
+            "Id", "Enable", "SortCode", "Deleted", "Enabled",
+            "CreateUserId", "CreateUserName", "CreateTime", "CreateIP",
+            "UpdateUserId", "UpdateUserName", "UpdateTime", "UpdateIP",
+        };
+
+        foreach (var table in Doc.Descendants(Ns + "Table"))
+        {
+            var columns = table.Descendants(Ns + "Column").Select(e => (String)e.Attribute("Name")).ToArray();
+            foreach (var column in required)
+                Assert.Contains(column, columns);
         }
     }
 

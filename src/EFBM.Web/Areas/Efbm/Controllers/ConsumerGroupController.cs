@@ -18,5 +18,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("外部系统接入共享流时的消费组名与责任人。组名格式 efbm-系统名，登记后不得删除或复用。")]
 public class ConsumerGroupController : EntityController<ConsumerGroup, ConsumerGroup>
 {
-    static ConsumerGroupController() => ListFields.RemoveField("Remark");
+    ConsumerGroupController()
+    {
+        ListFields.RemoveField("Remark");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
+    }
 }

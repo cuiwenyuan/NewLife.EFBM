@@ -12,5 +12,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("现场设备的基础信息、最后上报时间与启用状态。")]
 public class DeviceController : EntityController<Device, Device>
 {
-    static DeviceController() => ListFields.RemoveField("ExtJson");
+    DeviceController()
+    {
+        ListFields.RemoveField("ExtJson");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
+    }
 }

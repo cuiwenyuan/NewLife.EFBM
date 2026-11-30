@@ -1,4 +1,5 @@
 using EFBM.Core;
+using EFBM.Data.Audit;
 using EFBM.Data.Entities;
 using NewLife.Log;
 
@@ -23,6 +24,10 @@ public sealed class LocalFallbackStore : ILocalFallbackStore
     {
         if (message == null) throw new ArgumentNullException(nameof(message));
         cancellationToken.ThrowIfCancellationRequested();
+
+        // XADD 失败时的兜底写入同样来自设备报文，压入 device:设备号留痕；
+        // 作用域只包住插入，不影响随后后台回灌服务更新 RequeuedAt 的身份。
+        using var auditScope = AuditContext.PushDevice(message.DeviceId, message.SourceIp);
 
         var entity = new LocalQueueFallback
         {

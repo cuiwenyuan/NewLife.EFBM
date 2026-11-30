@@ -56,7 +56,7 @@ public class FieldEvolutionController : EfbmAdminController
     /// <returns>登记结果。</returns>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Update)]
-    public async Task<ActionResult> Register(Int32 id, String eventName, String fieldName, String displayName,
+    public async Task<ActionResult> Register(Int64 id, String eventName, String fieldName, String displayName,
         String jsonType, Boolean solidified, String remark, CancellationToken cancellationToken)
     {
         if (!Confirmed("Register")) return Json(400, ConfirmHint("登记字段"));
@@ -108,7 +108,7 @@ public class FieldEvolutionController : EfbmAdminController
     /// <returns>删除结果。</returns>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Delete)]
-    public async Task<ActionResult> Delete(Int32 id, CancellationToken cancellationToken)
+    public async Task<ActionResult> Delete(Int64 id, CancellationToken cancellationToken)
     {
         if (id <= 0) return Json(400, "登记 ID 必须大于 0");
         if (!Confirmed("Delete")) return Json(400, ConfirmHint("删除字段登记"));

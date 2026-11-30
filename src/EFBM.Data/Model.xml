@@ -51,10 +51,17 @@
         <Column Name="Enabled" DataType="Boolean" Description="启用" />
         <Column Name="ExtJson" DataType="String" Length="-1" Description="扩展字段 JSON。新增字段固化前的载体" />
         <Column Name="Remark" DataType="String" Length="500" Description="备注" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="CreateIP" DataType="String" Description="创建地址" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
-        <Column Name="UpdateIP" DataType="String" Description="更新地址" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="DeviceId" Unique="True" />
@@ -70,10 +77,17 @@
         <Column Name="Enabled" DataType="Boolean" Description="启用" />
         <Column Name="LastUsedAt" DataType="DateTime" Description="最后使用时间" />
         <Column Name="Remark" DataType="String" Length="500" Description="备注" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="CreateIP" DataType="String" Description="创建地址" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
-        <Column Name="UpdateIP" DataType="String" Description="更新地址" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="AppKey" Unique="True" />
@@ -82,7 +96,7 @@
     </Table>
     <Table Name="DeviceEventRaw" Description="原始上报报文">
       <Columns>
-        <Column Name="Id" DataType="Int64" PrimaryKey="True" DataScale="time" Description="编号。时间缩放，便于按月分表" />
+        <Column Name="Id" DataType="Int64" Identity="True" PrimaryKey="True" Description="编号" />
         <Column Name="EventKey" DataType="String" Master="True" Length="64" Description="幂等键 SHA1(event|deviceId|timestamp)。分片内唯一" />
         <Column Name="MessageId" DataType="String" Description="消息追踪 ID UUID。不参与去重" />
         <Column Name="StreamId" DataType="String" Description="Redis Stream 消息 ID。消费时补记，用于定位与重放" />
@@ -107,7 +121,18 @@
         <Column Name="HandleRemark" DataType="String" Length="500" Description="人工处理备注" />
         <Column Name="HandleBy" DataType="String" Description="人工处理人" />
         <Column Name="HandleAt" DataType="DateTime" Description="人工处理时间" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="EventKey" Unique="True" />
@@ -119,7 +144,7 @@
     </Table>
     <Table Name="ProductionRecord" Description="逐件完成明细">
       <Columns>
-        <Column Name="Id" DataType="Int64" PrimaryKey="True" DataScale="time" Description="编号。时间缩放，便于按月分表" />
+        <Column Name="Id" DataType="Int64" Identity="True" PrimaryKey="True" Description="编号" />
         <Column Name="EventKey" DataType="String" Master="True" Length="64" Description="幂等键。分片内唯一" />
         <Column Name="MessageId" DataType="String" Description="消息追踪 ID" />
         <Column Name="OrderId" DataType="String" Description="工单号" />
@@ -131,7 +156,18 @@
         <Column Name="EventTime" DataType="DateTime" Description="设备侧事件时间 UTC" />
         <Column Name="ExtJson" DataType="String" Length="-1" Description="扩展字段 JSON" />
         <Column Name="ParseVersion" DataType="String" Length="20" Description="解析版本" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="EventKey" Unique="True" />
@@ -153,8 +189,18 @@
         <Column Name="CompletedAt" DataType="DateTime" Description="派生完成时间 UTC" />
         <Column Name="ExtJson" DataType="String" Length="-1" Description="扩展字段 JSON" />
         <Column Name="ParseVersion" DataType="String" Length="20" Description="解析版本" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="OrderId" Unique="True" />
@@ -172,7 +218,18 @@
         <Column Name="EventTime" DataType="DateTime" Description="设备侧事件时间 UTC" />
         <Column Name="ExtJson" DataType="String" Length="-1" Description="扩展字段 JSON" />
         <Column Name="ParseVersion" DataType="String" Length="20" Description="解析版本" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="EventKey" />
@@ -191,8 +248,18 @@
         <Column Name="Status" DataType="Int32" Description="0未清除 1已清除 2手动关闭" />
         <Column Name="ExtJson" DataType="String" Length="-1" Description="扩展字段 JSON" />
         <Column Name="ParseVersion" DataType="String" Length="20" Description="解析版本" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="DeviceId,OccurredAt" />
@@ -212,7 +279,18 @@
         <Column Name="ReplayStatus" DataType="Int32" Description="0待处理 1已重放 2已忽略" />
         <Column Name="ReplayAt" DataType="DateTime" Description="重放时间" />
         <Column Name="ReplayBy" DataType="String" Description="重放操作人" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="MessageId" />
@@ -227,7 +305,18 @@
         <Column Name="RawJson" DataType="String" Length="-1" Description="原始消息体" />
         <Column Name="RequeuedAt" DataType="DateTime" Description="回灌入流时间" />
         <Column Name="RetryCount" DataType="Int32" Description="回灌尝试次数" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="MessageId" />
@@ -236,14 +325,23 @@
     </Table>
     <Table Name="StatusDict" Description="状态字典">
       <Columns>
-        <Column Name="Id" DataType="Int32" Identity="True" PrimaryKey="True" Description="编号" />
+        <Column Name="Id" DataType="Int64" Identity="True" PrimaryKey="True" Description="编号" />
         <Column Name="StatusCode" DataType="String" Master="True" Description="状态原值" />
         <Column Name="DisplayName" DataType="String" Description="中文显示名" />
         <Column Name="Enabled" DataType="Boolean" Description="启用" />
         <Column Name="Sort" DataType="Int32" Description="排序" />
         <Column Name="Remark" DataType="String" Length="500" Description="备注" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="StatusCode" Unique="True" />
@@ -251,7 +349,7 @@
     </Table>
     <Table Name="FieldDict" Description="字段登记">
       <Columns>
-        <Column Name="Id" DataType="Int32" Identity="True" PrimaryKey="True" Description="编号" />
+        <Column Name="Id" DataType="Int64" Identity="True" PrimaryKey="True" Description="编号" />
         <Column Name="Event" DataType="String" Master="True" Description="所属事件，空表示信封字段" />
         <Column Name="FieldName" DataType="String" Description="字段名" />
         <Column Name="DisplayName" DataType="String" Description="中文名" />
@@ -259,8 +357,18 @@
         <Column Name="Solidified" DataType="Boolean" Description="是否已固化为正式列" />
         <Column Name="Sample" DataType="String" Length="500" Description="样例值" />
         <Column Name="Remark" DataType="String" Length="500" Description="备注" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="Enabled" DataType="Boolean" DefaultValue="true" Description="是否启用。框架兼容字段，独立于Enable" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="Event,FieldName" Unique="True" />
@@ -268,7 +376,7 @@
     </Table>
     <Table Name="ConsumerGroup" Description="消费组登记">
       <Columns>
-        <Column Name="Id" DataType="Int32" Identity="True" PrimaryKey="True" Description="编号" />
+        <Column Name="Id" DataType="Int64" Identity="True" PrimaryKey="True" Description="编号" />
         <Column Name="Name" DataType="String" Master="True" Description="消费组名。必须为 efbm-系统名" />
         <Column Name="SystemName" DataType="String" Description="归属系统名称" />
         <Column Name="Owner" DataType="String" Description="责任人 / 联系方式" />
@@ -276,10 +384,17 @@
         <Column Name="LastSeen" DataType="DateTime" Description="最后出现时间 UTC。监控扫描到该组时回写" />
         <Column Name="Description" DataType="String" Length="500" Description="用途说明" />
         <Column Name="Remark" DataType="String" Length="500" Description="备注" />
-        <Column Name="CreateTime" DataType="DateTime" Description="创建时间" Category="扩展" />
-        <Column Name="CreateIP" DataType="String" Description="创建地址" Category="扩展" />
-        <Column Name="UpdateTime" DataType="DateTime" Description="更新时间" Category="扩展" />
-        <Column Name="UpdateIP" DataType="String" Description="更新地址" Category="扩展" />
+        <Column Name="Enable" DataType="Boolean" DefaultValue="true" Description="启用。业务启停标志，独立于Enabled" />
+        <Column Name="SortCode" DataType="Int64" DefaultValue="0" Description="排序编号" />
+        <Column Name="Deleted" DataType="Byte" DefaultValue="0" Description="是否删除" />
+        <Column Name="CreateUserId" DataType="Int64" DefaultValue="0" Description="创建用户编号。0表示系统或匿名写入" />
+        <Column Name="CreateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="创建用户名称。冗余存储，保留当时操作人名称" />
+        <Column Name="CreateTime" DataType="DateTime" Nullable="False" Description="创建时间。由审计层显式填充" Category="扩展" />
+        <Column Name="CreateIP" DataType="String" Nullable="False" DefaultValue="''" Description="创建地址" Category="扩展" />
+        <Column Name="UpdateUserId" DataType="Int64" DefaultValue="0" Description="更新用户编号" />
+        <Column Name="UpdateUserName" DataType="String" Nullable="False" DefaultValue="'system'" Description="更新用户名称" />
+        <Column Name="UpdateTime" DataType="DateTime" Nullable="False" Description="更新时间。由审计层显式填充" Category="扩展" />
+        <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
         <Index Columns="Name" Unique="True" />

@@ -12,5 +12,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("生产工单的计划数、完成数与状态，数据来自设备上报。")]
 public class WorkOrderController : ReadOnlyEntityController<WorkOrder>
 {
-    static WorkOrderController() => ListFields.RemoveField("ExtJson");
+    WorkOrderController()
+    {
+        ListFields.RemoveField("ExtJson");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
+    }
 }

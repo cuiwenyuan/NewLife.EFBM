@@ -13,4 +13,5 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("设备状态码与显示名对照。设备上报的状态码在此维护，页面与接口按此翻译。")]
 public class StatusDictController : EntityController<StatusDict, StatusDict>
 {
+    static StatusDictController() => AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
 }

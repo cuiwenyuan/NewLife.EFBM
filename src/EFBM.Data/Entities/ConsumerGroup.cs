@@ -22,13 +22,13 @@ namespace EFBM.Data.Entities;
 public partial class ConsumerGroup
 {
     #region 属性
-    private Int32 _Id;
+    private Int64 _Id;
     /// <summary>编号</summary>
     [DisplayName("编号")]
     [Description("编号")]
     [DataObjectField(true, true, false, 0)]
     [BindColumn("Id", "编号", "")]
-    public Int32 Id { get => _Id; set { if (OnPropertyChanging("Id", value)) { _Id = value; OnPropertyChanged("Id"); } } }
+    public Int64 Id { get => _Id; set { if (OnPropertyChanging("Id", value)) { _Id = value; OnPropertyChanged("Id"); } } }
 
     private String _Name;
     /// <summary>消费组名。必须为 efbm-系统名</summary>
@@ -86,13 +86,53 @@ public partial class ConsumerGroup
     [BindColumn("Remark", "备注", "")]
     public String Remark { get => _Remark; set { if (OnPropertyChanging("Remark", value)) { _Remark = value; OnPropertyChanged("Remark"); } } }
 
+    private Boolean _Enable;
+    /// <summary>启用。业务启停标志，独立于Enabled</summary>
+    [DisplayName("启用")]
+    [Description("启用。业务启停标志，独立于Enabled")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("Enable", "启用。业务启停标志，独立于Enabled", "", DefaultValue = "true")]
+    public Boolean Enable { get => _Enable; set { if (OnPropertyChanging("Enable", value)) { _Enable = value; OnPropertyChanged("Enable"); } } }
+
+    private Int64 _SortCode;
+    /// <summary>排序编号</summary>
+    [DisplayName("排序编号")]
+    [Description("排序编号")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("SortCode", "排序编号", "", DefaultValue = "0")]
+    public Int64 SortCode { get => _SortCode; set { if (OnPropertyChanging("SortCode", value)) { _SortCode = value; OnPropertyChanged("SortCode"); } } }
+
+    private Byte _Deleted;
+    /// <summary>是否删除</summary>
+    [DisplayName("是否删除")]
+    [Description("是否删除")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("Deleted", "是否删除", "", DefaultValue = "0")]
+    public Byte Deleted { get => _Deleted; set { if (OnPropertyChanging("Deleted", value)) { _Deleted = value; OnPropertyChanged("Deleted"); } } }
+
+    private Int64 _CreateUserId;
+    /// <summary>创建用户编号。0表示系统或匿名写入</summary>
+    [DisplayName("创建用户编号")]
+    [Description("创建用户编号。0表示系统或匿名写入")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("CreateUserId", "创建用户编号。0表示系统或匿名写入", "", DefaultValue = "0")]
+    public Int64 CreateUserId { get => _CreateUserId; set { if (OnPropertyChanging("CreateUserId", value)) { _CreateUserId = value; OnPropertyChanged("CreateUserId"); } } }
+
+    private String _CreateUserName;
+    /// <summary>创建用户名称。冗余存储，保留当时操作人名称</summary>
+    [DisplayName("创建用户名称")]
+    [Description("创建用户名称。冗余存储，保留当时操作人名称")]
+    [DataObjectField(false, false, false, 50)]
+    [BindColumn("CreateUserName", "创建用户名称。冗余存储，保留当时操作人名称", "", DefaultValue = "'system'")]
+    public String CreateUserName { get => _CreateUserName; set { if (OnPropertyChanging("CreateUserName", value)) { _CreateUserName = value; OnPropertyChanged("CreateUserName"); } } }
+
     private DateTime _CreateTime;
-    /// <summary>创建时间</summary>
+    /// <summary>创建时间。由审计层显式填充</summary>
     [Category("扩展")]
     [DisplayName("创建时间")]
-    [Description("创建时间")]
-    [DataObjectField(false, false, true, 0)]
-    [BindColumn("CreateTime", "创建时间", "")]
+    [Description("创建时间。由审计层显式填充")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("CreateTime", "创建时间。由审计层显式填充", "")]
     public DateTime CreateTime { get => _CreateTime; set { if (OnPropertyChanging("CreateTime", value)) { _CreateTime = value; OnPropertyChanged("CreateTime"); } } }
 
     private String _CreateIP;
@@ -100,17 +140,33 @@ public partial class ConsumerGroup
     [Category("扩展")]
     [DisplayName("创建地址")]
     [Description("创建地址")]
-    [DataObjectField(false, false, true, 50)]
-    [BindColumn("CreateIP", "创建地址", "")]
+    [DataObjectField(false, false, false, 50)]
+    [BindColumn("CreateIP", "创建地址", "", DefaultValue = "''")]
     public String CreateIP { get => _CreateIP; set { if (OnPropertyChanging("CreateIP", value)) { _CreateIP = value; OnPropertyChanged("CreateIP"); } } }
 
+    private Int64 _UpdateUserId;
+    /// <summary>更新用户编号</summary>
+    [DisplayName("更新用户编号")]
+    [Description("更新用户编号")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("UpdateUserId", "更新用户编号", "", DefaultValue = "0")]
+    public Int64 UpdateUserId { get => _UpdateUserId; set { if (OnPropertyChanging("UpdateUserId", value)) { _UpdateUserId = value; OnPropertyChanged("UpdateUserId"); } } }
+
+    private String _UpdateUserName;
+    /// <summary>更新用户名称</summary>
+    [DisplayName("更新用户名称")]
+    [Description("更新用户名称")]
+    [DataObjectField(false, false, false, 50)]
+    [BindColumn("UpdateUserName", "更新用户名称", "", DefaultValue = "'system'")]
+    public String UpdateUserName { get => _UpdateUserName; set { if (OnPropertyChanging("UpdateUserName", value)) { _UpdateUserName = value; OnPropertyChanged("UpdateUserName"); } } }
+
     private DateTime _UpdateTime;
-    /// <summary>更新时间</summary>
+    /// <summary>更新时间。由审计层显式填充</summary>
     [Category("扩展")]
     [DisplayName("更新时间")]
-    [Description("更新时间")]
-    [DataObjectField(false, false, true, 0)]
-    [BindColumn("UpdateTime", "更新时间", "")]
+    [Description("更新时间。由审计层显式填充")]
+    [DataObjectField(false, false, false, 0)]
+    [BindColumn("UpdateTime", "更新时间。由审计层显式填充", "")]
     public DateTime UpdateTime { get => _UpdateTime; set { if (OnPropertyChanging("UpdateTime", value)) { _UpdateTime = value; OnPropertyChanged("UpdateTime"); } } }
 
     private String _UpdateIP;
@@ -118,8 +174,8 @@ public partial class ConsumerGroup
     [Category("扩展")]
     [DisplayName("更新地址")]
     [Description("更新地址")]
-    [DataObjectField(false, false, true, 50)]
-    [BindColumn("UpdateIP", "更新地址", "")]
+    [DataObjectField(false, false, false, 50)]
+    [BindColumn("UpdateIP", "更新地址", "", DefaultValue = "''")]
     public String UpdateIP { get => _UpdateIP; set { if (OnPropertyChanging("UpdateIP", value)) { _UpdateIP = value; OnPropertyChanged("UpdateIP"); } } }
     #endregion
 
@@ -139,8 +195,15 @@ public partial class ConsumerGroup
             "LastSeen" => _LastSeen,
             "Description" => _Description,
             "Remark" => _Remark,
+            "Enable" => _Enable,
+            "SortCode" => _SortCode,
+            "Deleted" => _Deleted,
+            "CreateUserId" => _CreateUserId,
+            "CreateUserName" => _CreateUserName,
             "CreateTime" => _CreateTime,
             "CreateIP" => _CreateIP,
+            "UpdateUserId" => _UpdateUserId,
+            "UpdateUserName" => _UpdateUserName,
             "UpdateTime" => _UpdateTime,
             "UpdateIP" => _UpdateIP,
             _ => base[name]
@@ -149,7 +212,7 @@ public partial class ConsumerGroup
         {
             switch (name)
             {
-                case "Id": _Id = value.ToInt(); break;
+                case "Id": _Id = value.ToLong(); break;
                 case "Name": _Name = Convert.ToString(value); break;
                 case "SystemName": _SystemName = Convert.ToString(value); break;
                 case "Owner": _Owner = Convert.ToString(value); break;
@@ -157,8 +220,15 @@ public partial class ConsumerGroup
                 case "LastSeen": _LastSeen = value.ToDateTime(); break;
                 case "Description": _Description = Convert.ToString(value); break;
                 case "Remark": _Remark = Convert.ToString(value); break;
+                case "Enable": _Enable = value.ToBoolean(); break;
+                case "SortCode": _SortCode = value.ToLong(); break;
+                case "Deleted": _Deleted = Convert.ToByte(value); break;
+                case "CreateUserId": _CreateUserId = value.ToLong(); break;
+                case "CreateUserName": _CreateUserName = Convert.ToString(value); break;
                 case "CreateTime": _CreateTime = value.ToDateTime(); break;
                 case "CreateIP": _CreateIP = Convert.ToString(value); break;
+                case "UpdateUserId": _UpdateUserId = value.ToLong(); break;
+                case "UpdateUserName": _UpdateUserName = Convert.ToString(value); break;
                 case "UpdateTime": _UpdateTime = value.ToDateTime(); break;
                 case "UpdateIP": _UpdateIP = Convert.ToString(value); break;
                 default: base[name] = value; break;
@@ -174,7 +244,7 @@ public partial class ConsumerGroup
     /// <summary>根据编号查找</summary>
     /// <param name="id">编号</param>
     /// <returns>实体对象</returns>
-    public static ConsumerGroup FindById(Int32 id)
+    public static ConsumerGroup FindById(Int64 id)
     {
         if (id < 0) return null;
 
@@ -207,16 +277,18 @@ public partial class ConsumerGroup
     #region 高级查询
     /// <summary>高级查询</summary>
     /// <param name="enabled">启用</param>
+    /// <param name="enable">启用。业务启停标志，独立于Enabled</param>
     /// <param name="start">更新时间开始</param>
     /// <param name="end">更新时间结束</param>
     /// <param name="key">关键字</param>
     /// <param name="page">分页参数信息。可携带统计和数据权限扩展查询等信息</param>
     /// <returns>实体列表</returns>
-    public static IList<ConsumerGroup> Search(Boolean? enabled, DateTime start, DateTime end, String key, PageParameter page)
+    public static IList<ConsumerGroup> Search(Boolean? enabled, Boolean? enable, DateTime start, DateTime end, String key, PageParameter page)
     {
         var exp = new WhereExpression();
 
         if (enabled != null) exp &= _.Enabled == enabled;
+        if (enable != null) exp &= _.Enable == enable;
         exp &= _.UpdateTime.Between(start, end);
         if (!key.IsNullOrEmpty()) exp &= SearchWhereByKeys(key);
 
@@ -252,13 +324,34 @@ public partial class ConsumerGroup
         /// <summary>备注</summary>
         public static readonly Field Remark = FindByName("Remark");
 
-        /// <summary>创建时间</summary>
+        /// <summary>启用。业务启停标志，独立于Enabled</summary>
+        public static readonly Field Enable = FindByName("Enable");
+
+        /// <summary>排序编号</summary>
+        public static readonly Field SortCode = FindByName("SortCode");
+
+        /// <summary>是否删除</summary>
+        public static readonly Field Deleted = FindByName("Deleted");
+
+        /// <summary>创建用户编号。0表示系统或匿名写入</summary>
+        public static readonly Field CreateUserId = FindByName("CreateUserId");
+
+        /// <summary>创建用户名称。冗余存储，保留当时操作人名称</summary>
+        public static readonly Field CreateUserName = FindByName("CreateUserName");
+
+        /// <summary>创建时间。由审计层显式填充</summary>
         public static readonly Field CreateTime = FindByName("CreateTime");
 
         /// <summary>创建地址</summary>
         public static readonly Field CreateIP = FindByName("CreateIP");
 
-        /// <summary>更新时间</summary>
+        /// <summary>更新用户编号</summary>
+        public static readonly Field UpdateUserId = FindByName("UpdateUserId");
+
+        /// <summary>更新用户名称</summary>
+        public static readonly Field UpdateUserName = FindByName("UpdateUserName");
+
+        /// <summary>更新时间。由审计层显式填充</summary>
         public static readonly Field UpdateTime = FindByName("UpdateTime");
 
         /// <summary>更新地址</summary>
@@ -294,13 +387,34 @@ public partial class ConsumerGroup
         /// <summary>备注</summary>
         public const String Remark = "Remark";
 
-        /// <summary>创建时间</summary>
+        /// <summary>启用。业务启停标志，独立于Enabled</summary>
+        public const String Enable = "Enable";
+
+        /// <summary>排序编号</summary>
+        public const String SortCode = "SortCode";
+
+        /// <summary>是否删除</summary>
+        public const String Deleted = "Deleted";
+
+        /// <summary>创建用户编号。0表示系统或匿名写入</summary>
+        public const String CreateUserId = "CreateUserId";
+
+        /// <summary>创建用户名称。冗余存储，保留当时操作人名称</summary>
+        public const String CreateUserName = "CreateUserName";
+
+        /// <summary>创建时间。由审计层显式填充</summary>
         public const String CreateTime = "CreateTime";
 
         /// <summary>创建地址</summary>
         public const String CreateIP = "CreateIP";
 
-        /// <summary>更新时间</summary>
+        /// <summary>更新用户编号</summary>
+        public const String UpdateUserId = "UpdateUserId";
+
+        /// <summary>更新用户名称</summary>
+        public const String UpdateUserName = "UpdateUserName";
+
+        /// <summary>更新时间。由审计层显式填充</summary>
         public const String UpdateTime = "UpdateTime";
 
         /// <summary>更新地址</summary>

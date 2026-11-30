@@ -138,14 +138,69 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -155,7 +210,29 @@
             <td>50</td>
             <td></td>
             <td></td>
+            <td>N</td>
             <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -166,8 +243,8 @@
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -177,7 +254,7 @@
             <td>50</td>
             <td></td>
             <td></td>
-            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -276,14 +353,69 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -293,7 +425,29 @@
             <td>50</td>
             <td></td>
             <td></td>
+            <td>N</td>
             <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -304,8 +458,8 @@
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -315,7 +469,7 @@
             <td>50</td>
             <td></td>
             <td></td>
-            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -342,9 +496,9 @@
             <td>Int64</td>
             <td></td>
             <td></td>
-            <td title="主键">PK</td>
+            <td title="自增">AI</td>
             <td>N</td>
-            <td>时间缩放，便于按月分表</td>
+            <td></td>
         </tr>
 
         <tr>
@@ -612,13 +766,134 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateTime</td>
+            <td>更新时间</td>
+            <td>DateTime</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -645,9 +920,9 @@
             <td>Int64</td>
             <td></td>
             <td></td>
-            <td title="主键">PK</td>
+            <td title="自增">AI</td>
             <td>N</td>
-            <td>时间缩放，便于按月分表</td>
+            <td></td>
         </tr>
 
         <tr>
@@ -772,13 +1047,134 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateTime</td>
+            <td>更新时间</td>
+            <td>DateTime</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -932,13 +1328,112 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -949,7 +1444,18 @@
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1059,13 +1565,134 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateTime</td>
+            <td>更新时间</td>
+            <td>DateTime</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1197,13 +1824,112 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -1214,7 +1940,18 @@
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1346,13 +2083,134 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateTime</td>
+            <td>更新时间</td>
+            <td>DateTime</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1440,13 +2298,134 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateTime</td>
+            <td>更新时间</td>
+            <td>DateTime</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1470,7 +2449,7 @@
         <tr>
             <td>Id</td>
             <td>编号</td>
-            <td>Int32</td>
+            <td>Int64</td>
             <td></td>
             <td></td>
             <td title="自增">AI</td>
@@ -1534,13 +2513,101 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -1551,7 +2618,18 @@
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1575,7 +2653,7 @@
         <tr>
             <td>Id</td>
             <td>编号</td>
-            <td>Int32</td>
+            <td>Int64</td>
             <td></td>
             <td></td>
             <td title="自增">AI</td>
@@ -1661,13 +2739,112 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>Enabled</td>
+            <td>是否启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>框架兼容字段，独立于Enable</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>CreateIP</td>
+            <td>创建地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -1678,7 +2855,18 @@
             <td></td>
             <td></td>
             <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
+        </tr>
+
+        <tr>
+            <td>UpdateIP</td>
+            <td>更新地址</td>
+            <td>String</td>
+            <td>50</td>
             <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>
@@ -1702,7 +2890,7 @@
         <tr>
             <td>Id</td>
             <td>编号</td>
-            <td>Int32</td>
+            <td>Int64</td>
             <td></td>
             <td></td>
             <td title="自增">AI</td>
@@ -1788,14 +2976,69 @@
         </tr>
 
         <tr>
+            <td>Enable</td>
+            <td>启用</td>
+            <td>Boolean</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>业务启停标志，独立于Enabled</td>
+        </tr>
+
+        <tr>
+            <td>SortCode</td>
+            <td>排序编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>Deleted</td>
+            <td>是否删除</td>
+            <td>Byte</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>CreateUserId</td>
+            <td>创建用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>0表示系统或匿名写入</td>
+        </tr>
+
+        <tr>
+            <td>CreateUserName</td>
+            <td>创建用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td>冗余存储，保留当时操作人名称</td>
+        </tr>
+
+        <tr>
             <td>CreateTime</td>
             <td>创建时间</td>
             <td>DateTime</td>
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -1805,7 +3048,29 @@
             <td>50</td>
             <td></td>
             <td></td>
+            <td>N</td>
             <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserId</td>
+            <td>更新用户编号</td>
+            <td>Int64</td>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td>N</td>
+            <td></td>
+        </tr>
+
+        <tr>
+            <td>UpdateUserName</td>
+            <td>更新用户名称</td>
+            <td>String</td>
+            <td>50</td>
+            <td></td>
+            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
 
@@ -1816,8 +3081,8 @@
             <td></td>
             <td></td>
             <td></td>
-            <td></td>
-            <td></td>
+            <td>N</td>
+            <td>由审计层显式填充</td>
         </tr>
 
         <tr>
@@ -1827,7 +3092,7 @@
             <td>50</td>
             <td></td>
             <td></td>
-            <td></td>
+            <td>N</td>
             <td></td>
         </tr>
     </tbody>

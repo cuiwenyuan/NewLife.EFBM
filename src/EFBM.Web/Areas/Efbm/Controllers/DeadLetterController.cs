@@ -16,5 +16,6 @@ public class DeadLetterController : ReadOnlyEntityController<DeadLetter>
     static DeadLetterController()
     {
         ListFields.RemoveField("RawJson");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
     }
 }

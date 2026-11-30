@@ -22,5 +22,6 @@ public class DeviceEventRawController : ReadOnlyEntityController<DeviceEventRaw>
         // 列表只放定位用的列，原文 / 解析结果这类大字段进详情页再看，避免一页几 MB
         ListFields.RemoveField("RawJson", "DataJson", "ExtJson", "UnknownFields", "ParseWarning", "ReplayOf");
         ListFields.RemoveField("SourceIp", "PersistedAt", "HandleRemark", "HandleBy", "HandleAt");
+        AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
     }
 }

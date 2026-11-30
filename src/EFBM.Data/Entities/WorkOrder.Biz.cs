@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -39,7 +39,9 @@ public partial class WorkOrder : Entity<WorkOrder>
         //df.Add(nameof(PlanQty));
 
         // 拦截器 UserInterceptor、TimeInterceptor、IPInterceptor
-        Meta.Interceptors.Add<TimeInterceptor>();
+        // 审计字段（CreateTime/UpdateTime/CreateIP/UpdateIP）统一由 AuditStamp 在各表的 *.Audit.cs 中填充：
+        // 内置 TimeInterceptor / IPInterceptor 会无条件覆盖来源 IP（实测把 device 身份 IP 冲成本机地址），
+        // 故不再注册，避免两套来源打架。此处保留说明，勿恢复拦截器注册。
 
         // 实体缓存
         // var ec = Meta.Cache;
