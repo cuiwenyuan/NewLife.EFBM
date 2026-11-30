@@ -1,0 +1,55 @@
+# EFBM 持续集成：push / PR 时跑完整测试矩阵（含真实 MySQL 8 与 Redis 7）
+#
+# 与 release.yml 的分工：发版门禁只跑不依赖外部服务的测试，保证 tag 发布快且稳；
+# 本工作流带 service 容器，让 MySQL 方言矩阵与 Redis Stream 集成测试真正执行而不是跳过。
+name: CI 测试
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'ga'
+
+      - name: 全量测试（含 MySQL / Redis 集成）
+        env:
+          EFBM_TEST_MYSQL_ADMIN: 'Server=127.0.0.1;Port=3306;Database=mysql;Uid=root;Pwd=;Provider=MySql'
+          EFBM_TEST_MYSQL_APP: 'Server=127.0.0.1;Port=3306;Database={0};Uid=efbm;Pwd=Efbm@2026dev;Provider=MySql'
+        run: |
+          set -euo pipefail
+          dotnet test EFBM.sln -c Release --nologo
