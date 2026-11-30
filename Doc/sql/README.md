@@ -53,4 +53,11 @@ DDL 在 MySQL 中**隐式提交**，不能靠事务撤销。优先恢复迁移�
 - 自增起始值：`deviceeventraw=7526812837779124225`、`productionrecord=7526777740044599297`（`MAX+1`，新行 Id 实测正确生成）；
 - 回滚脚本执行后恢复为 3 张 `int auto_increment` + 2 张普通 `bigint`，与迁移前一致。
 
-演练库已删除，生产库未执行本脚本。
+**新空库自动建表验证**（同一晚，另一条独立路径）：新建完全空的 `efbm_migtest` 库（0 张表），用新版本程序连接启动，XCode `Migration=On` 自动建出 12 张表（日志 `实体初始化：12 个`、`启动建表完成：1851ms`，无异常）：
+
+- 12 张表主键**全部** `bigint auto_increment`（无需任何脚本），每张表 13 个规范字段齐全且 `NOT NULL`；
+- 字段类型 / 默认值与 `Model.xml` 一致：`Enable=1`、`Enabled=0`、`Deleted=0`、`SortCode=0`、`CreateUserId/UpdateUserId=0`、`CreateUserName/UpdateUserName='system'`、`CreateIP/UpdateIP=''`、`CreateTime/UpdateTime=0001-01-01`（由审计层显式填充）；
+- 索引齐全：`IU_*` 唯一键（DeviceId / EventKey）、`IX_*` 组合索引（`DeviceId+EventTime`、`OrderId+EventTime`、`Event+ReceivedAt`、`ProcessStatus+HandleStatus+ReceivedAt`、`StreamId`）；
+- 真实插入验证：自增从 `1` 开始，`CreateUserName` 写入 `device:FBOX-1`、审计列生效。
+
+演练库已删除，生产库与现有开发库均未执行任何迁移。
