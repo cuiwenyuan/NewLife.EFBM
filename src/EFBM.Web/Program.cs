@@ -1,5 +1,6 @@
 ﻿using EFBM.Core;
 using EFBM.Web.Consumers;
+using EFBM.Web.Hosting;
 using EFBM.Web.Queue;
 using EFBM.Web.Services;
 using NewLife.Cube;
@@ -39,8 +40,7 @@ if (xset.IsNew)
     xset.Save();
 }
 
-services.AddControllersWithViews();
-services.AddCube();                 // 权限、菜单、实体控制器扫描
+services.AddEfbmCube();             // 魔方宿主：MVC + AddCube（权限、菜单、实体控制器扫描），见 EfbmHosting
 services.AddEFBMQueue();            // 共享上报流（惰性构造，首次写入才连 Redis 建组）
 services.AddEFBMReceive();          // P2：解析 / 三模式鉴权 / 单端点编排 / 本地兜底回灌
 services.AddEFBMConsumers();        // P3：事件处理器注册表 / 消费落库编排 / 常驻落库消费者
@@ -96,7 +96,7 @@ app.UseMiddleware<EFBM.Web.Security.AuditContextMiddleware>();
 // 保留菜单 ID，现场配过的角色权限串（菜单ID#权限位）不受影响；幂等，已是新结构则跳过。
 EfbmMenuMigrator.Migrate();
 
-app.UseCube(app.Environment);
+app.UseEfbmCube();
 
 // Cube 扫描不排除 abstract 控制器，会误把 EfbmAdminController 加成菜单；此处清理掉
 EfbmMenuMigrator.RemovePhantomMenus();
