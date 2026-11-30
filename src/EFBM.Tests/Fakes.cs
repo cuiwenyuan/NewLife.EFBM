@@ -13,6 +13,9 @@ internal sealed class FakeEventQueue : IEventQueue
     public Boolean ThrowOnAdd { get; set; }
     public String LastAckedId { get; private set; }
 
+    /// <summary>取消息次数：用于验证消费循环是否在推进（跨线程读写）。</summary>
+    public Int32 TakeCalls;
+
     public Task<String> AddAsync(StreamMessage message, CancellationToken cancellationToken = default)
     {
         if (ThrowOnAdd) throw new InvalidOperationException("redis down");
@@ -20,8 +23,11 @@ internal sealed class FakeEventQueue : IEventQueue
         return Task.FromResult($"{Added.Count}-0");
     }
 
-    public Task<IReadOnlyList<QueueMessage>> TakeAsync(String group, String consumer, Int32 count, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<QueueMessage>>(Array.Empty<QueueMessage>());
+    public Task<IReadOnlyList<QueueMessage>> TakeAsync(String group, String consumer, Int32 count, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref TakeCalls);
+        return Task.FromResult<IReadOnlyList<QueueMessage>>(Array.Empty<QueueMessage>());
+    }
 
     public Task AckAsync(String group, String streamId, CancellationToken cancellationToken = default)
     {

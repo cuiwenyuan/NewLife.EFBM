@@ -12,7 +12,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("设备状态变化的历史流水，按事件时间倒序。")]
 public class DeviceStatusLogController : ReadOnlyEntityController<DeviceStatusLog>
 {
-    DeviceStatusLogController()
+    public DeviceStatusLogController()
     {
         ListFields.RemoveField("ExtJson");
         AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);

@@ -22,7 +22,7 @@
 
 ## 当前状态
 
-**P0 契约已冻结，P1 工程骨架与 P2 接收链路已交付。** 4 个工程（`EFBM.Web` / `EFBM.Data` / `EFBM.Core` / `EFBM.Tests`）统一 `net10.0`；`Model.xml` 十一张实体由 `xcode` 生成；契约层、字段字典、`EventKeyBuilder`、`RedisEventQueue`（惰性接入）、内外网配置与启动自检已落地；**P2 已实现单端点 `POST /api/events`、三模式按设备鉴权、`JsonDocument` 严格解析 + 宽容字段、一次 `XADD` 即 200、Redis 故障本地兜底与回灌**。字段字典按示例当前版本冻结为 `ParseVersion=1.0`；架构设计 D-11 已决议为 4 工程。`EFBM.Tests` 使用标准 `ProjectReference`（测试运行的是真实 DLL）；`dotnet build` 0 警告 0 错误，`dotnet test` 534 项通过。**P3 消费者与全量落库已完成**：Redis 模式下 `PersistConsumerService` 异步把 Stream 消息落 `DeviceEventRaw` / `WorkOrder` / `ProductionRecord` / `DeviceStatusLog` / `FaultRecord`，`EventKey` 幂等、死信不自动丢弃；纯日志模式无消费者，靠 `--replay` 把历史日志补录进库。**P4 安全裁剪（按各组最小已确认 ID 的 `XTRIM MINID`）已完成**：`StreamTrimHostedService` 周期驱动，绝不删除未确认消息，Redis < 6.2 自动停跑。**P4 后台已完成（全部魔方原生）**：报文 / 死信 / 字典 / 设备 / 凭据 / 生产记录 / 工单 / 故障 / 状态流水共 9 个页面继承魔方的 `ReadOnlyEntityController` / `EntityController`，列表 / 详情 / 搜索 / 分页 / 导出由内置模板渲染；另加 4 个手写页面——「数据维护」负责重放（单条 / 按范围 / 死信）、标记、导出与凭凭证清理，重放生成新 `MessageId` + `replayOf` 且不覆盖已落库数据，清理只删导出过的那部分；「故障处置」列出未关闭故障并支持手动关闭（`Status=2` + `ClearedAt`，不改设备事实）；「消费组监控」展示 Stream 长度 / 写入速率 / 各组 lag 与 PEL / 最慢组与僵尸组 / 安全裁剪水位；「字段演进」扫描报文里没登记的字段并支持现场补登（`FieldDict` 表，登记不自动建列）。权限走 `[EntityAuthorize]` 的「菜单 × 权限位」，角色在「角色」页维护，「运维」可查可改、「只读」只能看、清理只给管理员；写操作记魔方 `Log`（「日志」页可查），危险操作必须带 `X-Confirm` 确认头。
+**P0 契约已冻结，P1 工程骨架与 P2 接收链路已交付。** 4 个工程（`EFBM.Web` / `EFBM.Data` / `EFBM.Core` / `EFBM.Tests`）统一 `net10.0`；`Model.xml` 十一张实体由 `xcode` 生成；契约层、字段字典、`EventKeyBuilder`、`RedisEventQueue`（惰性接入）、内外网配置与启动自检已落地；**P2 已实现单端点 `POST /api/events`、三模式按设备鉴权、`JsonDocument` 严格解析 + 宽容字段、一次 `XADD` 即 200、Redis 故障本地兜底与回灌**。字段字典按示例当前版本冻结为 `ParseVersion=1.0`；架构设计 D-11 已决议为 4 工程。`EFBM.Tests` 使用标准 `ProjectReference`（测试运行的是真实 DLL）；`dotnet build` 0 警告 0 错误，`dotnet test` 555 项通过。**P3 消费者与全量落库已完成**：Redis 模式下 `PersistConsumerService` 异步把 Stream 消息落 `DeviceEventRaw` / `WorkOrder` / `ProductionRecord` / `DeviceStatusLog` / `FaultRecord`，`EventKey` 幂等、死信不自动丢弃；纯日志模式无消费者，靠 `--replay` 把历史日志补录进库。**P4 安全裁剪（按各组最小已确认 ID 的 `XTRIM MINID`）已完成**：`StreamTrimHostedService` 周期驱动，绝不删除未确认消息，Redis < 6.2 自动停跑。**P4 后台已完成（全部魔方原生）**：报文 / 死信 / 字典 / 设备 / 凭据 / 生产记录 / 工单 / 故障 / 状态流水共 9 个页面继承魔方的 `ReadOnlyEntityController` / `EntityController`，列表 / 详情 / 搜索 / 分页 / 导出由内置模板渲染；另加 4 个手写页面——「数据维护」负责重放（单条 / 按范围 / 死信）、标记、导出与凭凭证清理，重放生成新 `MessageId` + `replayOf` 且不覆盖已落库数据，清理只删导出过的那部分；「故障处置」列出未关闭故障并支持手动关闭（`Status=2` + `ClearedAt`，不改设备事实）；「消费组监控」展示 Stream 长度 / 写入速率 / 各组 lag 与 PEL / 最慢组与僵尸组 / 安全裁剪水位；「字段演进」扫描报文里没登记的字段并支持现场补登（`FieldDict` 表，登记不自动建列）。权限走 `[EntityAuthorize]` 的「菜单 × 权限位」，角色在「角色」页维护，「运维」可查可改、「只读」只能看、清理只给管理员；写操作记魔方 `Log`（「日志」页可查），危险操作必须带 `X-Confirm` 确认头。
 
 **P5 已全部完成（查询统计与安全收敛）**：① 统一查询统计 API 8 个端点（`/api/query/devices|orders|production|output|faults|stream`），`X-Query-Key` 定长时间比较、未配密钥时退化为「仅后台登录用户可用」（宁可 503 不裸奔），产量按工单取最大值再加总避免逐件重复计数；② 外网安全基线——暴露面白名单中间件（非白名单 404、`..` 一律拒绝）、可选 HMAC-SHA256 签名、来源 IP 白名单（CIDR / 通配）、公网 Redis 与弱密钥启动直接拒绝；③ 消费组登记（第 12 张表 `ConsumerGroup` + 后台页），组名 `efbm-` 前缀、**禁删禁复用**（重建会从头重放全量）；④ `/health` 六项依赖探测（DB / Redis / 角色 / 消费者 / 各消费组 / 请求日志），任一失败即 `degraded`；⑤ 字段回溯回填（后台页 + `--backfill-fields` 命令行，试运行不写库）；⑥ 跨消费者 PEL 接管，消费者重启不再让消息永久滞留；⑦ SQLite 连接串自动补 `Pooling=True`，落库吞吐从 20 条/秒提到 600+ 条/秒。
 
@@ -32,7 +32,9 @@
 
 **v1.0.2026.1129 已发布（2026-11-29）**：① 业务菜单独立成 Efbm Area，侧边栏分「电动折盒机 / 系统管理 / 魔方管理」三棵树，后台 URL 由 `/Admin/xxx` 改为 `/Efbm/xxx`（菜单 ID 不变、角色权限延续；设备 API `/api/events`、`/api/query`、`/health` 不变）；② 新增 Windows WinForms 接口调试客户端 `tools/DeviceApiTester`，替代 Postman 调折盒机 §4~§8 入站接口（21 个），认证与服务端同套凭据、DPAPI 加密配置、完整日志、cURL 生成，标题栏/状态栏显示版本号；③ 每次发版产物由双包增至**三包**（服务端自包含 + 框架依赖 + Windows 客户端 zip）。三包均经 GitHub Actions 自动发布（打 tag 触发）。上线前请按 [生产上线清单](Doc/生产上线清单.md) 逐项确认。
 
-**业务表审计字段规范已落地（2026-11-30）**：12 张业务表主键统一为自增 `Int64 Id`，齐备 13 个规范字段；`AuditStamp` 在实体 `OnInsert` / `OnUpdate` 中填充审计列——插入只填未显式赋值的列、更新创建侧不动更新侧刷新，HTTP 请求由中间件压入登录用户与来源 IP，设备报文压入 `device:{设备号}`，无上下文回落 `system`。已移除与审计层冲突的 `TimeInterceptor` / `IPInterceptor`，后台列表 / 表单隐藏技术审计列。后台详情 / 标记 / 重放改为按主键直查数据库，避免实体缓存读到旧快照。`dotnet test` 534 项全过。
+**业务表审计字段规范已落地（2026-11-30）**：12 张业务表主键统一为自增 `Int64 Id`，齐备 13 个规范字段；`AuditStamp` 在实体 `OnInsert` / `OnUpdate` 中填充审计列——插入只填未显式赋值的列、更新创建侧不动更新侧刷新，HTTP 请求由中间件压入登录用户与来源 IP，设备报文压入 `device:{设备号}`，无上下文回落 `system`。已移除与审计层冲突的 `TimeInterceptor` / `IPInterceptor`，后台列表 / 表单隐藏技术审计列。后台详情 / 标记 / 重放改为按主键直查数据库，避免实体缓存读到旧快照。`dotnet test` 555 项全过。
+
+**后台页面冒烟抓到并修复一个上线级缺陷（2026-11-30）**：8 个实体控制器（设备 / 原始报文 / 工单 / 生产记录 / 故障 / 死信 / 字典 / 凭据等）的构造函数漏写 `public`，C# 默认 private，MVC 无法激活，**点开这些页面必然 500**——菜单有、点进去报错，单测与 API 回归都发现不了。已全部改为 `public`，并在 `EfbmAreaTests` 加反射守卫（每个后台控制器必须有公开构造函数），防止再犯。
 
 ### 本机快速运行（开发）
 
@@ -57,7 +59,7 @@ tail -n 1 src/EFBM.Web/logs/api/api-$(date +%Y%m%d).log
 | 部署文档 | [Doc/部署文档.md](Doc/部署文档.md) | Linux 原生 / 宝塔 / Windows IIS 三条路径、配置清单、验证清单、升级回滚、故障速查 |
 | 生产上线清单 | [Doc/生产上线清单.md](Doc/生产上线清单.md) | 上线前可勾选清单：版本/发布物、环境依赖、配置安全基线、双库备份、部署、上线验证、回滚、首日监控 |
 | 运行手册 | [Doc/运行手册.md](Doc/运行手册.md) | 启动与凭据引导、三种落点语义、`/health` 判读与冒烟、回放补录、后台页面 / 权限 / 审计、查询 API、安全基线、日志格式与检索、PEL 排查、压测、故障排查 |
-| 架构设计 | [Doc/架构设计.md](Doc/架构设计.md) | 分层与组件所在工程、核心流程时序、契约与不变量、45 条设计决策（D-11 决议 4 工程、D-15~D-19 为 P2 决策、D-20~D-21 为早期切片决策、D-22~D-23 为文本日志决策、D-24~D-27 为 P3 消费落库决策、D-28 为安全裁剪、D-29 为后台接口先于页面、D-30 为宿主中间件顺序、D-31~D-32 为导出与清理、D-33 后台权限选魔方原生、D-34 审计与二次确认、D-35 字段登记表、D-36 自定义页基类、D-43~D-45 为主键 / 审计填充 / 后台读库决策）、扩展点、收口记录 |
+| 架构设计 | [Doc/架构设计.md](Doc/架构设计.md) | 分层与组件所在工程、核心流程时序、契约与不变量、47 条设计决策（D-11 决议 4 工程、D-15~D-19 为 P2 决策、D-20~D-21 为早期切片决策、D-22~D-23 为文本日志决策、D-24~D-27 为 P3 消费落库决策、D-28 为安全裁剪、D-29 为后台接口先于页面、D-30 为宿主中间件顺序、D-31~D-32 为导出与清理、D-33 后台权限选魔方原生、D-34 审计与二次确认、D-35 字段登记表、D-36 自定义页基类、D-43~D-45 为主键 / 审计填充 / 后台读库决策、D-46~D-47 为后台页面回归手段与控制器可激活防线）、扩展点、收口记录 |
 | 功能清单 | [Doc/功能清单.md](Doc/功能清单.md) | 拆分决策表、133 个功能点的实现 / 测试 / 注释三维状态、统计与待修复项 |
 | 上报字段字典 | [Doc/上报字段字典.md](Doc/上报字段字典.md) | 当前版本冻结（`ParseVersion=1.0`）：信封 / `data` 字段矩阵、接收端生成字段、状态字典、`ParseWarning`、演进流程 |
 | 业务表审计字段规范 | [Doc/业务表审计字段规范.md](Doc/业务表审计字段规范.md) | 13 个规范字段的定义与填充规则、主键铁律、数据库 `NOT NULL` + `DEFAULT` 第二道防线；本项目 12 表落地见功能清单 SYS-3e |
@@ -77,7 +79,7 @@ tail -n 1 src/EFBM.Web/logs/api/api-$(date +%Y%m%d).log
 
 - **项目类型**：`net10.0` / ASP.NET Core 后端 + NewLife.Cube 管理后台（含内嵌后台消费者），无独立前端工程。
 - **编译命令**：`dotnet build EFBM.sln`（解决方案根目录，包含 4 个工程；当前 0 警告 0 错误）。
-- **测试命令**：`dotnet test EFBM.sln`（xUnit，当前 534 项通过，全部带中文 `DisplayName`；集成测试用 XCode + SQLite，P3 消费落库集成测试覆盖幂等 / 死信 / 全量留存，P4 安全裁剪纯算法单测覆盖，后台服务集成测试覆盖过滤 / 分页 / 标记 / 重放语义，`EfbmAreaTests` 守住控制器结构 / 菜单 / 权限标注，`QueueMetricsTests` 覆盖最慢组与僵尸组判定和写入速率，`FaultDisposalServiceTests` 覆盖手动关闭语义，`FieldEvolutionServiceTests` 覆盖字段扫描与登记校验，MySQL 8 条件集成 4 项覆盖建表 / 默认值 / 缺列补齐 / 字段回填，无依赖自动跳过）。**CI**：`ci.yml` 带 MySQL 8 + Redis 7 service，让集成测试在 push / PR 真跑而非跳过。**发版门禁**：`.github/workflows/release.yml` 与本地 `tools/release.sh` 默认先跑全量测试，失败即终止打包（本地可用 `SKIP_TESTS=1` 跳过，但产物与 CI 不等价）。**端到端回归**：`bash tools/e2e-regression.sh` 覆盖建空库 → 启动 → 上报 → 回灌 → 落库 / 自增 Id / `device:*` 审计 / 幂等核对，自建自删临时库，退出码可直接进 CI。
+- **测试命令**：`dotnet test EFBM.sln`（xUnit，当前 555 项通过，全部带中文 `DisplayName`；集成测试用 XCode + SQLite，P3 消费落库集成测试覆盖幂等 / 死信 / 全量留存，P4 安全裁剪纯算法单测覆盖，后台服务集成测试覆盖过滤 / 分页 / 标记 / 重放语义，`EfbmAreaTests` 守住控制器结构 / 菜单 / 权限标注与「构造函数必须 public」，`QueueMetricsTests` 覆盖最慢组与僵尸组判定和写入速率，`FaultDisposalServiceTests` 覆盖手动关闭语义，`FieldEvolutionServiceTests` 覆盖字段扫描与登记校验，`PersistConsumerClaimTests` 覆盖 PEL 接管编排，`ExternalGroupPassthroughTests` 覆盖外部组新字段透传，MySQL 8 条件集成 4 项覆盖建表 / 默认值 / 缺列补齐 / 字段回填，无依赖自动跳过）。**CI**：`ci.yml` 带 MySQL 8 + Redis 7 service，让集成测试在 push / PR 真跑而非跳过。**发版门禁**：`.github/workflows/release.yml` 与本地 `tools/release.sh` 默认先跑全量测试，失败即终止打包（本地可用 `SKIP_TESTS=1` 跳过，但产物与 CI 不等价）。**端到端回归**：`bash tools/e2e-regression.sh` 覆盖建空库 → 启动 → 上报 → 回灌 → 落库 / 自增 Id / `device:*` 审计 / 幂等核对；`bash tools/e2e-admin.sh` 覆盖后台真实登录 + 14 个业务页面 + 未登录拦截；两套都自建自删临时库，退出码可直接进 CI。
 - **核心工程**（4 个，按架构设计 D-11 决议收敛；Queue / Services / Consumers 是 `EFBM.Web` 内的目录分层）：
 
 | 工程 | 职责 |
@@ -94,6 +96,7 @@ tail -n 1 src/EFBM.Web/logs/api/api-$(date +%Y%m%d).log
 | `tools/DeviceApiTester` | Windows WinForms 折盒机接口调试客户端（`net10.0-windows`，自包含发版）：接口树 / 下拉框、21 个入站接口、AppKey/AppSecret 认证、DPAPI 加密配置、完整日志、cURL 生成、`--selftest`；详见 [工具说明](tools/DeviceApiTester/README.md) |
 | `tools/loadtest` | Node 单文件压测脚本（QPS / 分位 / 5xx 判据） |
 | `tools/e2e-regression.sh` | 端到端回归（建空库 → 启动 → 上报 → 回灌 → 核对落库 / 自增 Id / `device:*` 审计 / 幂等 → 清理）；与 `smoke.sh` 互补，退出码可直接进 CI |
+| `tools/e2e-admin.sh` | 后台页面冒烟（空业务库 + 会员库临时副本 → 真实登录 → 14 个业务页面 + 未登录拦截 + `/health`）；页面 500 / 渲染空壳这类回归只有它能抓到 |
 
 - **代码规范**：遵循 NewLife 官方全局指令（`String` / `Int32` 等 .NET 正式名、C# 14、file-scoped namespace、XML 注释、防御性注释禁止删除、内置工具优先、Conventional Commits 提交信息）。
 - **文档与流程**：改动先过变更路由（小改直改 / 中改回流文档 / 大改先谈方案）；行为或需求变化与代码同批更新需求说明与功能清单；交付前必须编译与测试通过。

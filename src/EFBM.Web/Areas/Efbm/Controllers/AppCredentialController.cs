@@ -16,7 +16,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("设备上报使用的 AppKey / AppSecret。新增后请把密钥抄给现场，后台列表不展示密钥。")]
 public class AppCredentialController : EntityController<AppCredential, AppCredential>
 {
-    AppCredentialController()
+    public AppCredentialController()
     {
         ListFields.RemoveField("AppSecret");
         AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);

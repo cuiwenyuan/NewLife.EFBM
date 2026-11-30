@@ -52,6 +52,17 @@ public class EfbmAreaTests
     public void Controller_LivesInEfbmArea(Type type)
         => Assert.EndsWith(".Areas.Efbm.Controllers", type.Namespace);
 
+    [Theory(DisplayName = "后台控制器_必须有公开构造函数供MVC激活")]
+    [MemberData(nameof(Controllers))]
+    public void Controller_HasPublicConstructor(Type type)
+    {
+        // 构造函数漏写 public 时 C# 默认是 private，编译期毫无提示，运行时才在访问页面时抛
+        // "A suitable constructor ... could not be located"——菜单还在、点击就 500，
+        // 是菜单迁移与页面改造中最容易漏掉的一类缺陷（2026-11-30 由后台页面 E2E 抓到 8 个）。
+        var ctors = type.GetConstructors();
+        Assert.True(ctors.Length > 0, $"{type.Name} 没有公开构造函数，MVC 无法激活，访问页面会 500");
+    }
+
     [Theory(DisplayName = "实体控制器_列表与详情要求查看权限")]
     [InlineData(typeof(DeviceEventRawController))]
     [InlineData(typeof(DeadLetterController))]

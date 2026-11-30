@@ -12,7 +12,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 [Description("设备上报的故障与恢复记录，未恢复的故障 <c>ClearedAt</c> 为空。")]
 public class FaultRecordController : ReadOnlyEntityController<FaultRecord>
 {
-    FaultRecordController()
+    public FaultRecordController()
     {
         ListFields.RemoveField("ExtJson");
         AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
