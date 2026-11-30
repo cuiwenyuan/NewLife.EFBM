@@ -174,6 +174,9 @@ public class EfbmOptions
     /// <summary>请求日志配置：每条上报的文本留痕，是队列不可用时的最后一道兜底。</summary>
     public RequestLogOptions RequestLog { get; set; } = new();
 
+    /// <summary>告警阈值配置：lag / PEL / Redis 内存 / 僵尸组 / 死信 / 请求被拒（OPS-8a）。</summary>
+    public AlertOptions Alerts { get; set; } = new();
+
     /// <summary>是否为外网部署。</summary>
     /// <returns>外网返回 <c>true</c>。</returns>
     public Boolean IsInternet() => String.Equals(Deployment, "Internet", StringComparison.OrdinalIgnoreCase);
@@ -209,6 +212,9 @@ public class EfbmOptions
 
         RequestLog ??= new RequestLogOptions();
         RequestLog.ValidateOrThrow();
+
+        Alerts ??= new AlertOptions();
+        Alerts.ValidateOrThrow();
 
         if (!IsInternet()) return;
 

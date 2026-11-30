@@ -205,7 +205,7 @@ public sealed class EventsController : ControllerBase
     /// <summary>按结果级别记日志：降级记警告，4xx/5xx 保留原文供人工补录。</summary>
     /// <param name="result">接收结果。</param>
     /// <param name="request">原始输入。</param>
-    private static void WriteLog(IngestResult result, IngestRequest request)
+    private void WriteLog(IngestResult result, IngestRequest request)
     {
         if (result.IsSuccess)
         {
@@ -220,7 +220,17 @@ public sealed class EventsController : ControllerBase
             return;
         }
 
-        // 401 / 403 / 503 属高优告警：设备不会重发
-        XTrace.WriteLine("高优告警：HTTP {0} {1} | 原文={2}", result.StatusCode, result.Warning ?? result.Message, request.RawJson);
+        // 401 / 403 / 503 属高优告警：设备不会重发，数据正在永久丢失
+        var reason = result.Warning ?? result.Message;
+
+        // 结构化告警行（供日志采集匹配），与下面的原文行分开：原文可能很长，混进 key=value
+        // 会让采集端解析出半个字段，而缺了原文行人工补录就没有依据
+        if (_options.Alerts?.AlertOnReject != false)
+        {
+            var alert = AlertRules.Reject(result.StatusCode, reason, result.StreamMessage?.DeviceId);
+            XTrace.WriteLine(AlertRules.Format(alert));
+        }
+
+        XTrace.WriteLine("高优告警：HTTP {0} {1} | 原文={2}", result.StatusCode, reason, request.RawJson);
     }
 }

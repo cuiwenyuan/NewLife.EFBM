@@ -172,6 +172,13 @@ public sealed class PersistConsumerService : BackgroundService
                 if (_retries.TryRemove(message.StreamId, out _)) _state.MarkRetryResolved();
                 _state.MarkAck();
                 _state.MarkPersisted(PersistOutcome.DeadLettered);
+
+                // 结构化告警行供日志采集；下面那行带 streamId，便于人工到 Redis / 死信表定位具体消息
+                if (_options.Alerts?.AlertOnDeadLetter != false)
+                {
+                    var alert = AlertRules.DeadLetter(_options.PersistGroup, message.Message?.EventKey, count, error);
+                    XTrace.WriteLine(AlertRules.Format(alert));
+                }
                 XTrace.WriteLine("高优告警：消息重试 {0} 次失败，已转入死信表 streamId={1} eventKey={2}",
                     count, message.StreamId, message.Message?.EventKey);
             }

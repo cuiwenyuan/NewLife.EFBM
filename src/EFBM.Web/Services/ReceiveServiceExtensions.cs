@@ -33,6 +33,10 @@ public static class ReceiveServiceExtensions
         services.AddSingleton<EventIngestService>();
         services.AddHostedService<FallbackRequeueService>();
 
+        // 告警采样：周期性读队列指标并输出 [ALERT] 结构化日志（OPS-8a）。
+        // 与接收链路同批注册，是因为它守护的正是「数据是否在丢」——lag / PEL / 死信 / 503 都指向同一件事
+        services.AddHostedService<AlertHostedService>();
+
         return services;
     }
 }
