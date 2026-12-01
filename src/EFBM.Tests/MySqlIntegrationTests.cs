@@ -26,6 +26,9 @@ internal static class MySqlProbe
 
     public static Boolean Available => _available.Value;
 
+    /// <summary>探测失败的原因。跳过时带进 Skip 说明，避免「为什么跳过」只能靠猜。</summary>
+    public static String LastError { get; private set; }
+
     private static Boolean Detect()
     {
         try
@@ -33,8 +36,9 @@ internal static class MySqlProbe
             DAL.AddConnStr("EFBM_MySqlProbe", AdminConn, null, "MySql");
             return DAL.Create("EFBM_MySqlProbe").ExecuteScalar<Int32>("SELECT 1", CommandType.Text, null) == 1;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            LastError = ex.GetBaseException().Message;
             return false;
         }
     }
@@ -45,7 +49,8 @@ public sealed class MySqlFactAttribute : FactAttribute
 {
     public MySqlFactAttribute()
     {
-        if (!MySqlProbe.Available) Skip = "本机没有可用的 MySQL（默认 127.0.0.1:3306），跳过该集成测试";
+        if (!MySqlProbe.Available)
+            Skip = $"本机没有可用的 MySQL（默认 127.0.0.1:3306），跳过该集成测试：{MySqlProbe.LastError ?? "未知原因"}";
     }
 }
 
