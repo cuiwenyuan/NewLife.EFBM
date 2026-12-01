@@ -8,8 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Core 停在 12.0：12.1 给 NewLife.Model.IManageUser 新增了 Id 成员，XCode 12.3 的 Membership.User
-         未实现该成员，加载时 TypeLoadException，数据层整体不可用。等 XCode 出新正式版后再一起升 -->
+    <!-- 四件套必须同批升。当前停 Core 12.0 + XCode 12.3，卡点是 Cube：
+         新一代（Core 12.1.2026.1201 + XCode 12.4.2026.1201 + 驱动 11.24/11.25.2026.1201）彼此兼容，
+         单测能过 589/589，但 Cube.Core 最新正式版 6.16.2026.1030（连 1128-beta0715 也一样）
+         仍依赖 XCode 12.3，启动到 ModuleManager 时 MissingMethodException:
+         Meta.get_Interceptors() → 后台直接起不来（e2e 实测）。等 Cube 出对齐 XCode 12.4 的正式版再一起升。 -->
     <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
     <PackageReference Include="NewLife.XCode" Version="12.3.2026.1024" />
     <!-- XCode.MySql 停在 11.24.2026.201：后续版本要求 NewLife.MySql 1.4.2026.801（按 Core 11.18 编译），

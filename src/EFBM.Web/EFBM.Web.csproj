@@ -9,12 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Core 停在 12.0：12.1 给 NewLife.Model.IManageUser 新增了 Id 成员，XCode 12.3 的 Membership.User
-         未实现该成员，加载时 TypeLoadException，数据层整体不可用。等 XCode 出新正式版后再一起升 -->
+    <!-- 全套锁在 2026-10-24 批次：Core 12.1 / XCode 12.4 / Redis 1201 之间已互相兼容，唯一卡点是 Cube
+         （见 EFBM.Data.csproj 注释）。Cube 正式版跟上 XCode 12.4 后，这里四个包与 EFBM.Data 的四个包一起升。 -->
     <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
     <PackageReference Include="NewLife.Cube.Core" Version="6.16.2026.1030" />
-    <!-- Redis 三件套一起停在 1024：7.0.2026.1201 起（含 Extensions）依赖 Core 12.1.2026.1201，
-         升它等于把 Core 也拖到 12.1，同样触发上面的 TypeLoadException。三者必须与 Core、XCode 同批升 -->
     <PackageReference Include="NewLife.Redis" Version="7.0.2026.1024" />
     <PackageReference Include="NewLife.Redis.Extensions" Version="7.0.2026.1024" />
   </ItemGroup>
