@@ -8,8 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Core 停在 12.0：12.1 给 NewLife.Model.IManageUser 新增了 Id 成员，XCode 12.3 的 Membership.User
+         未实现该成员，加载时 TypeLoadException，数据层整体不可用。等 XCode 出新正式版后再一起升 -->
     <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
     <PackageReference Include="NewLife.XCode" Version="12.3.2026.1024" />
+    <!-- XCode.MySql 停在 11.24.2026.201：后续版本要求 NewLife.MySql 1.4.2026.801（按 Core 11.18 编译），
+         与 Core 12.x 的 OwnerPacket.Slice 返回类型变更不兼容，运行时报 Method not found -->
     <PackageReference Include="XCode.MySql" Version="11.24.2026.201" />
     <PackageReference Include="XCode.SQLite" Version="11.25.2026.1024" />
   </ItemGroup>
