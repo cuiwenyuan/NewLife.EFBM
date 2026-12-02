@@ -50,15 +50,15 @@ public static class EfbmMenuMigrator
             DisplayName = "电动折盒机",
             FullName = NewNamespace,
             Url = NewUrlPrefix,
-            ParentID = 0,
+            ParentId = 0,
             Sort = 120,
             Visible = true,
             Necessary = true,
         };
-        if (root.ID == 0)
+        if (root.Id == 0)
         {
             root.Insert();
-            XTrace.WriteLine("业务菜单根已创建：{0}（ID={1}）", root.DisplayName, root.ID);
+            XTrace.WriteLine("业务菜单根已创建：{0}（ID={1}）", root.DisplayName, root.Id);
         }
 
         var count = 0;
@@ -68,7 +68,7 @@ public static class EfbmMenuMigrator
             menu.FullName = NewNamespace + suffix;
             if (!String.IsNullOrEmpty(menu.Url) && menu.Url.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase))
                 menu.Url = NewUrlPrefix + menu.Url[6..];
-            menu.ParentID = root.ID;
+            menu.ParentId = root.Id;
             count += menu.Update();
         }
 

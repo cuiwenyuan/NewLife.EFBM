@@ -50,7 +50,7 @@ public static class AdminAudit
             {
                 Category = Category,
                 Action = action,
-                LinkID = targetId ?? 0,
+                LinkId = targetId ?? 0,
                 Success = success,
                 UserName = user,
                 Ex4 = Truncate(summary, Ex4Length),

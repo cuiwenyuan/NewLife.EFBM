@@ -39,7 +39,7 @@ public sealed class AuditContextMiddleware
         var user = _userAccessor();
         var auditUser = user == null
             ? AuditUser.System
-            : new AuditUser(user.ID, user.Name, ResolveClientIp(context));
+            : new AuditUser(user.Id, user.Name, ResolveClientIp(context));
 
         using var scope = AuditContext.Push(auditUser);
         await _next(context);

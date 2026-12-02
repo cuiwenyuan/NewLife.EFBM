@@ -34,7 +34,7 @@ public sealed class AuditContextMiddlewareTests
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.10");
 
-        var seen = await CaptureAsync(context, new User { ID = 42, Name = "运维乙" });
+        var seen = await CaptureAsync(context, new User { Id = 42, Name = "运维乙" });
 
         Assert.NotNull(seen);
         Assert.Equal(42, seen.UserId);
@@ -65,7 +65,7 @@ public sealed class AuditContextMiddlewareTests
         var context = new DefaultHttpContext();
         context.Connection.RemoteIpAddress = IPAddress.Parse(raw);
 
-        var seen = await CaptureAsync(context, new User { ID = 1, Name = "甲" });
+        var seen = await CaptureAsync(context, new User { Id = 1, Name = "甲" });
 
         Assert.NotNull(seen);
         Assert.Equal(expected, seen.IP);
@@ -74,7 +74,7 @@ public sealed class AuditContextMiddlewareTests
     [Fact(DisplayName = "审计中间件_无RemoteIp_写空串而不是null")]
     public async Task Invoke_WithoutRemoteIp_WritesEmptyString()
     {
-        var seen = await CaptureAsync(new DefaultHttpContext(), new User { ID = 1, Name = "甲" });
+        var seen = await CaptureAsync(new DefaultHttpContext(), new User { Id = 1, Name = "甲" });
 
         Assert.NotNull(seen);
         Assert.Equal(String.Empty, seen.IP);
@@ -87,7 +87,7 @@ public sealed class AuditContextMiddlewareTests
         context.Connection.RemoteIpAddress = IPAddress.Parse("10.0.0.2");
         context.Request.Headers["X-Forwarded-For"] = "1.2.3.4";
 
-        var seen = await CaptureAsync(context, new User { ID = 1, Name = "甲" });
+        var seen = await CaptureAsync(context, new User { Id = 1, Name = "甲" });
 
         Assert.NotNull(seen);
         Assert.Equal("10.0.0.2", seen.IP);

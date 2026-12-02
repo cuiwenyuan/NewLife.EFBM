@@ -193,7 +193,7 @@ public class EfbmAreaTests
     [InlineData(5, "990002#5,990003#5")]
     public void RoleSeed_PermissionFormat(Int32 flags, String expected)
     {
-        var menus = new[] { new Menu { ID = 990002 }, new Menu { ID = 990003 } };
+        var menus = new[] { new Menu { Id = 990002 }, new Menu { Id = 990003 } };
 
         Assert.Equal(expected, EFBM.Web.Services.AdminRoleSeed.BuildPermission(menus, flags));
     }

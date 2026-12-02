@@ -50,7 +50,7 @@ public static class AdminRoleSeed
     {
         var menus = Menu.FindAll()
             .Where(e => ManagedControllers.Contains(e.Name, StringComparer.OrdinalIgnoreCase))
-            .OrderBy(e => e.ID)
+            .OrderBy(e => e.Id)
             .ToList();
 
         if (menus.Count == 0)
@@ -72,7 +72,7 @@ public static class AdminRoleSeed
     /// <param name="flags">权限位（1 查看 / 2 新增 / 4 修改 / 8 删除，可组合）。</param>
     /// <returns>魔方格式的权限串。</returns>
     public static String BuildPermission(IEnumerable<Menu> menus, Int32 flags)
-        => String.Join(",", menus.Select(e => $"{e.ID}#{flags}"));
+        => String.Join(",", menus.Select(e => $"{e.Id}#{flags}"));
 
     /// <summary>创建或更新角色。</summary>
     /// <param name="name">角色名。</param>

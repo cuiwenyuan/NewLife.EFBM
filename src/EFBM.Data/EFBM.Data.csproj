@@ -8,17 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 四件套必须同批升。当前停 Core 12.0 + XCode 12.3，卡点是 Cube：
-         新一代（Core 12.1.2026.1201 + XCode 12.4.2026.1201 + 驱动 11.24/11.25.2026.1201）彼此兼容，
-         单测能过 589/589，但 Cube.Core 最新正式版 6.16.2026.1030（连 1128-beta0715 也一样）
-         仍依赖 XCode 12.3，启动到 ModuleManager 时 MissingMethodException:
-         Meta.get_Interceptors() → 后台直接起不来（e2e 实测）。等 Cube 出对齐 XCode 12.4 的正式版再一起升。 -->
-    <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
-    <PackageReference Include="NewLife.XCode" Version="12.3.2026.1024" />
-    <!-- XCode.MySql 停在 11.24.2026.201：后续版本要求 NewLife.MySql 1.4.2026.801（按 Core 11.18 编译），
-         与 Core 12.x 的 OwnerPacket.Slice 返回类型变更不兼容，运行时报 Method not found -->
-    <PackageReference Include="XCode.MySql" Version="11.24.2026.201" />
-    <PackageReference Include="XCode.SQLite" Version="11.25.2026.1024" />
+    <!-- 八件套必须同批升。2026-12-02 批次已全线对齐 Core 12.1.2026.1201：
+         Cube.Core 6.17.2026.1202（今日新出）依赖 Core 12.1 + XCode 12.4，之前 MissingMethodException:
+         Meta.get_Interceptors() 的卡点已解除。
+         ⚠ XCode 12.4 起「内置实体字段统一 Id 命名，不保留旧 ID 别名」，代码必须用 Id/ParentId/LinkId。 -->
+    <PackageReference Include="NewLife.Core" Version="12.1.2026.1201" />
+    <PackageReference Include="NewLife.XCode" Version="12.4.2026.1201" />
+    <!-- 1201 起驱动换 NewLife.MySql 1.7（重编对齐 Core 12.1），
+         旧版的 Method not found: OwnerPacket.Slice(Int32,Int32) 已修复 -->
+    <PackageReference Include="XCode.MySql" Version="11.24.2026.1201" />
+    <PackageReference Include="XCode.SQLite" Version="11.25.2026.1201" />
   </ItemGroup>
 
   <ItemGroup>

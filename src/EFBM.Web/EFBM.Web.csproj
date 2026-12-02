@@ -6,15 +6,20 @@
     <!-- 版本基号（主.次）；发版时 tools/release.sh 自动按 NewLife 规则拼上 年.MDD（如 1.0.2026.1113 = 2026-11-13） -->
     <Version>1.0</Version>
     <UserSecretsId>efbm-web</UserSecretsId>
+    <!-- XC0001（XCode 12.4 新增分析器）：应用层不应直接使用 Entity._.Field 字段句柄，建议改用
+         Search/FindAllByXxx 或字符串字段名。本项目在 Find/Delete/FindCount 处统一用
+         `Field._.X == v` 构造 Expression（XCode 官方高性能写法），语义正确、无运行期风险，
+         故压制该告警；已登记为技术债，待后续统一改造成 lambda 谓词。 -->
+    <NoWarn>$(NoWarn);XC0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 全套锁在 2026-10-24 批次：Core 12.1 / XCode 12.4 / Redis 1201 之间已互相兼容，唯一卡点是 Cube
-         （见 EFBM.Data.csproj 注释）。Cube 正式版跟上 XCode 12.4 后，这里四个包与 EFBM.Data 的四个包一起升。 -->
-    <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
-    <PackageReference Include="NewLife.Cube.Core" Version="6.16.2026.1030" />
-    <PackageReference Include="NewLife.Redis" Version="7.0.2026.1024" />
-    <PackageReference Include="NewLife.Redis.Extensions" Version="7.0.2026.1024" />
+    <!-- 2026-12-02 批次：Cube 6.17.2026.1202 已对齐 Core 12.1 + XCode 12.4，
+         Redis 1201 同时带来连接池槽位泄漏修复。四个包与 EFBM.Data 的四个包同批升。 -->
+    <PackageReference Include="NewLife.Core" Version="12.1.2026.1201" />
+    <PackageReference Include="NewLife.Cube.Core" Version="6.17.2026.1202" />
+    <PackageReference Include="NewLife.Redis" Version="7.0.2026.1201" />
+    <PackageReference Include="NewLife.Redis.Extensions" Version="7.0.2026.1201" />
   </ItemGroup>
 
   <ItemGroup>

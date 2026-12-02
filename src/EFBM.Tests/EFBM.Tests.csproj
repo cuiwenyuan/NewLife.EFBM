@@ -5,7 +5,8 @@
     <Description>契约、字段字典、幂等键、数据模型与工程骨架的单元测试；集成测试（SQLite / Stream）按 P1~P6 补充</Description>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <NoWarn>$(NoWarn);CS0414;CS1591</NoWarn>
+    <!-- XC0001 与 EFBM.Web 同因压制（XCode 12.4 新增分析器，测试同样以 Field._ 构造 Expression） -->
+    <NoWarn>$(NoWarn);CS0414;CS1591;XC0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
