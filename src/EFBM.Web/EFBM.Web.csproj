@@ -27,6 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="..\EFBM.Core\EFBM.Core.csproj" />
     <ProjectReference Include="..\EFBM.Data\EFBM.Data.csproj" />
+    <!-- 自建前端皮肤：EFBM:SpaSkin=EFBM 时接管 SPA，留空时继续用官方 Vue 皮肤 -->
+    <ProjectReference Include="..\EFBM.CubeSkin\EFBM.CubeSkin.csproj" />
   </ItemGroup>
 
   <ItemGroup>

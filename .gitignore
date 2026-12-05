@@ -36,3 +36,9 @@ appsettings.Local.json
 
 # 本地数据库备份（含真实数据，不入库；迁移脚本在 Doc/sql/ 里）
 backups/
+
+# 自建前端（src/EFBM.CubeSkin/web）的依赖不入户；构建产物 dist/ 要入库：
+# 皮肤把它嵌入程序集，dotnet build 不依赖 node，现场与 CI 都无需安装前端工具链。
+node_modules/
+src/EFBM.CubeSkin/web/.vite/
+npm-debug.log*

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyTitle>EFBM 自建前端皮肤</AssemblyTitle>
+    <Description>魔方 ICubeSkin 实现：为 EFBM 管理后台提供自建 Vue 前端，替换官方 Vue 皮肤</Description>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 与 EFBM.Web 保持同一批次，皮肤接口随 Cube 版本走 -->
+    <PackageReference Include="NewLife.Cube" Version="6.17.2026.1202" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 前端构建产物（web/dist）编译时嵌入程序集，现场只有「一个包、一个进程、一次部署」。
+         LogicalName 前缀必须与 EfbmSkin.CreateFileProvider 里的常量一致。
+         命名规则必须与官方皮肤一致：目录分隔符用「点」而不是「斜杠」——
+         官方 NewLife.Cube.Vue.dll 里就是 NewLife.Cube.Vue.wwwroot.assets.xxx.js，
+         因为 CubeEmbeddedFileProvider 按点号拼资源名，写成斜杠会导致 /assets/* 全部 404
+         （Windows 上 %(RecursiveDir) 还带反斜杠，两个坑叠在一起，index.html 能出而资源全挂）。 -->
+    <EmbeddedResource Include="web\dist\**\*">
+      <LogicalName>EFBM.CubeSkin.wwwroot.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.'))%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

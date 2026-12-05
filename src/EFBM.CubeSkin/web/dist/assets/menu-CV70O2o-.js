@@ -1,0 +1,1 @@
+import{v as n}from"./index-DolqSqjP.js";function p(){return n("/api/Admin/Index/GetMenuTree")}function s(t){return n(`/api/Efbm/${t}/meta`)}function f(t,a,i,g={}){const r=new URLSearchParams({page:String(a),pageSize:String(i)});return Object.entries(g).forEach(([o,e])=>{e!=null&&e!==""&&r.append(o,String(e))}),n(`/api/Efbm/${t}?${r.toString()}`)}export{f as a,s as b,p as g};

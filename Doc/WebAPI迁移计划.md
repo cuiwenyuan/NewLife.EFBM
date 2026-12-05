@@ -363,6 +363,24 @@ internal sealed class MuiSkin : ICubeSkin            // 官方 MUI 皮肤，1190
 **P6.3 通用实体页** → **P6.4 四页迁移** → **P6.5 门禁**（`e2e-admin` 增加 SPA 路由与按钮渲染断言）→ **P6.6 发版**。
 P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「前端没写完就不能上」的窗口。
 
+#### P6.1 已落地（2026-12-05）
+
+| 项 | 内容 |
+| --- | --- |
+| 皮肤包 | `src/EFBM.CubeSkin`（类库，引用 `NewLife.Cube`）：`EfbmSkin : ICubeSkin` + `UseEfbmSkin()` |
+| 前端工程 | `src/EFBM.CubeSkin/web`（Vue 3 + Vite + Element Plus），产物 `web/dist` **入库**，`dotnet build` 不依赖 node |
+| 接入 | `EFBM:SpaSkin=EFBM` 时 `UseEfbmSkin`，留空时继续用官方 Vue 皮肤；配置化是为了可随时对照 / 回滚 |
+| 已实现页面 | 登录（`/login`）、概览（`/`）、实体列表（`/Efbm/:entity`，meta 驱动列 + 分页）、未实现页兜底 |
+| 实测 | `/`、`/login`、`/Efbm/Device` 均渲染自建前端；`/assets/*` 全部 200；`/admin/*.html` 仍 200；浏览器登录 → 菜单 14 项（含「待迁移」置灰项）→ 设备台账列表与分页正常 |
+
+**嵌入资源命名的两个坑**（`CubeEmbeddedFileProvider` 的隐性约定，官方文档没写，是从官方皮肤包里反推的）：
+
+1. 目录分隔符必须用**点号**。官方 `NewLife.Cube.Vue.dll` 里是 `NewLife.Cube.Vue.wwwroot.assets.xxx.js`；
+   我们最初按 URL 直觉写成 `wwwroot.assets/xxx.js`，结果 `index.html` 能出、`/assets/*` 全部 404。
+2. Windows 上 `%(RecursiveDir)` 带**反斜杠**（`assets\`），必须显式 `.Replace('\','.')`，否则同样 404。
+
+两个坑叠加时症状是「页面标题正常但一片白屏」，很容易误判成前端打包问题。csproj 里已写明原因。
+
 ---
 
 ## 4. 需要你决策的三个点

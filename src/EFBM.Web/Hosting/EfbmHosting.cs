@@ -1,3 +1,4 @@
+using EFBM.CubeSkin;
 using NewLife.Cube;
 
 namespace EFBM.Web.Hosting;
@@ -54,6 +55,15 @@ public static class EfbmHosting
     public static WebApplication UseEfbmCube(this WebApplication app)
     {
         app.UseCube(app.Environment);
+
+        // 前端皮肤：留空 = 官方 Vue 皮肤；设为 EFBM = 本项目自建前端（见 src/EFBM.CubeSkin）。
+        // 做成配置开关而不是写死，是为了让「官方皮肤 / 自建皮肤」可以随时对照与回滚——
+        // 自建前端尚未覆盖魔方自带的系统管理页面，现场需要时可临时切回官方皮肤。
+        var spaSkin = app.Configuration["EFBM:SpaSkin"];
+        if (String.Equals(spaSkin, EfbmSkinService.SkinName, StringComparison.OrdinalIgnoreCase))
+            app.UseEfbmSkin(app.Environment);
+        else if (!String.IsNullOrWhiteSpace(spaSkin))
+            app.UseCubeSkin(app.Environment, spaSkin);
 
         return app;
     }
