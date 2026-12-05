@@ -313,14 +313,67 @@
 - 现场先只读验证（6 个只读页 + 队列监控），确认无误再开写页面
 - 回滚方式：切回旧 tag 的包，数据库无结构变更（同一套实体与表）
 
+### P6 自建前端皮肤（决策 1 的丙，机制已验证）
+
+**结论先行：丙 不是「fork 官方 SPA」，而是实现一个 `ICubeSkin` 皮肤包。** 官方自带的 Vue / MUI / Angular 皮肤都是同一套机制的包，
+`NewLife.Cube.Vue` 的 `VueSkin` 全文只有三个成员：
+
+```csharp
+internal sealed class MuiSkin : ICubeSkin            // 官方 MUI 皮肤，1190 字节
+{
+    public String Name => "MUI";
+    public String DisplayName => "React + Material UI";
+    public IFileProvider CreateFileProvider()
+        => new CubeEmbeddedFileProvider(typeof(MuiSkin).Assembly, "NewLife.Cube.MUI.wwwroot");
+}
+// 切换皮肤：app.UseCubeSkin(env, "MUI")，或设置项 CubeSetting.SpaSkin
+```
+
+**2026-12-05 实测记录**（在 `experiment/cube-webapi` 分支临时实现后回退，代码未留存）：
+
+| 请求 | 接管前 | 接管后 |
+| --- | --- | --- |
+| `GET /` | 魔方 Vue SPA（`/assets/index-*.js`） | 我们的嵌入式占位页 |
+| `GET /login`、`GET /Efbm/Device` | SPA 的客户端路由 | 同样回占位页（SPA 回退生效，客户端路由由我们接管） |
+| `GET /admin/maintenance.html` | 200 数据维护页 | **仍是 200**（静态文件在回退之前处理，四个运维页不受影响） |
+| `GET /api/Efbm/Device/meta` | 401 | 401（鉴权链路无关） |
+| `GET /health` | 200 | 200 |
+
+由此确认三件事：① 皮肤替换对部署没有任何额外要求，仍旧一个包一个进程；② 四个自建静态页与新皮肤**可以共存**，
+所以丙可以渐进推进，不必等整套前端写完；③ 唯一新增的构建依赖是前端产物（编译时嵌入程序集，与官方皮肤一致）。
+
+**真正的成本在前端功能，不在接管**。接管住 SPA 之后，下面这些都得我们实现（现在是魔方 Vue 皮肤替我们做的）：
+
+| 块 | 内容 | 说明 |
+| --- | --- | --- |
+| 登录 / 布局 | `/login`、顶栏、侧边栏菜单树、面包屑、令牌续期 | 菜单来自 `Menu` 表，令牌来自 `/Auth/Login` |
+| 通用实体页 | meta 驱动的列表、搜索、分页、表单、详情、导出 | 10 个实体页全靠它；这是工作量的大头 |
+| 四个运维页 | 数据维护 / 故障处置 / 消费组监控 / 字段演进 | 现有静态页改写成前端路由即可，逻辑与接口都现成 |
+| 权限呈现 | 按 `meta.toolbar` 的权限与 `Capability` 隐藏按钮 | 与现在静态页同一套判定 |
+
+两条可选路线：
+
+- **丙-A（Vue 自建）**：Vue3 + Vite + Element Plus，与官方 Vue 皮肤同栈、视觉一致。缺点：官方 Vue 皮肤只发 NuGet，
+  仓库里没有它的源码（`NewLife.Cube.Angular/web`、`NewLife.Cube.MUI/web` 才是开源的），等于从零写。
+- **丙-B（复用官方开源皮肤）**：以 `NewLife.Cube.MUI/web`（React + Material UI，`Layout.tsx` / `DynamicPage.tsx` /
+  `FieldInput.tsx` / `api/index.ts` 加起来十来个文件，已包含登录、动态页、布局）为基线，加四个路由。
+  代价是技术栈变 React、视觉与魔方 Vue 皮肤不同；收益是通用实体页几乎不用自己写。
+
+建议分期：**P6.1 脚手架**（类库 + 前端工程 + 嵌入式产物 + 皮肤切换，即本次验证过的东西）→ **P6.2 登录与布局** →
+**P6.3 通用实体页** → **P6.4 四页迁移** → **P6.5 门禁**（`e2e-admin` 增加 SPA 路由与按钮渲染断言）→ **P6.6 发版**。
+P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「前端没写完就不能上」的窗口。
+
 ---
 
 ## 4. 需要你决策的三个点
 
 ### 决策 1：4 个运维页的载体
-- **甲（推荐）独立静态页**：`wwwroot/admin/*.html`，脱离 SPA 独立访问，改动最小、可保留现有交互，缺点是与 SPA 视觉风格不统一
+- **甲 独立静态页**：`wwwroot/admin/*.html`，脱离 SPA 独立访问，改动最小、可保留现有交互，缺点是与 SPA 视觉风格不统一
 - **乙 全部改 ToolbarButton**：按钮挂到实体列表页，视觉统一，但 `FieldEvolution` 的注册表单、`QueueMonitor` 的多指标面板塞不进工具栏
-- **丙 自建前端工程**：引入 Vue 源码工程接管 SPA，工作量最大，除非后续要长期深度定制否则不建议
+- **丙 自建前端工程接管 SPA**：工作量最大，但与官方推荐一致
+
+> **2026-12-05 更新：最终选丙**（官方建议）。P2 阶段先用甲交付了四页并全部验证通过，作为丙完成前的生产可用形态；
+> 丙 的落地方式与工作量见 **P6**，机制已实测（不是 fork 官方 SPA，而是实现 `ICubeSkin` 皮肤包）。
 
 ### 决策 2：导出格式范围
 SPA 的 `Export` 是否覆盖 `DeviceEventRaw` 需要的 Excel + CSV。若只支持一种，需在 `OnExportCsv` / `OnExportExcel` 钩子里补齐，或前端直接用 MVC 版同款导出链接。
