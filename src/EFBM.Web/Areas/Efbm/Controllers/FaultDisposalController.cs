@@ -15,6 +15,10 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 ///
 /// 权限仍然完全走魔方：打开页面要 <c>Detail</c>，关闭要 <c>Update</c>，删除按钮不提供。
 /// 关闭前要求请求头 <c>X-Confirm: Close</c>，并由服务端强制校验关闭原因必填。
+///
+/// WebAPI 版的 Cube 没有 MVC 视图引擎，页面改为独立静态页
+/// （<c>wwwroot/admin/fault-disposal.html</c>）。静态页通过 <see cref="QueryOpen"/> 拉列表、
+/// 通过 <see cref="Close"/> 关闭，共用 SPA 在 <c>localStorage</c> 里的 Bearer 令牌。
 /// </remarks>
 [EfbmArea]
 [Menu(81, true, Icon = "fa-medkit")]
@@ -31,19 +35,47 @@ public class FaultDisposalController : EfbmAdminController
         _service = service ?? throw new ArgumentNullException(nameof(service));
     }
 
-    /// <summary>未关闭故障列表。</summary>
+    /// <summary>故障处置入口：跳到静态页。</summary>
+    /// <returns>重定向到 <c>/admin/fault-disposal.html</c>。</returns>
+    /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
+    [EntityAuthorize(PermissionFlags.Detail)]
+    public ActionResult Index() => Redirect("/admin/fault-disposal.html");
+
+    /// <summary>拉取未关闭故障（供静态页分页展示）。</summary>
     /// <param name="deviceId">设备编号过滤，可空。</param>
     /// <param name="page">页码，从 1 开始。</param>
+    /// <param name="pageSize">每页条数，0 或空取默认 20。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>页面视图。</returns>
+    /// <returns><c>{ code, message, data }</c>，data 为 <c>{ items, total, page, pageSize, totalPages }</c>。</returns>
+    /// <remarks>
+    /// 字段名显式写成小写：静态页直接用 <c>data.items</c> 访问，不依赖序列化时的命名策略，
+    /// 避免 Cube 改 JsonOptions 后前端静默取到 undefined。
+    /// 时间统一转本地时区字符串，与 MVC 版页面的显示口径一致。
+    /// </remarks>
+    [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    public async Task<ActionResult> Index(String deviceId, Int32 page, CancellationToken cancellationToken)
+    public async Task<ActionResult> QueryOpen(String deviceId, Int32 page, Int32 pageSize, CancellationToken cancellationToken)
     {
-        var result = await _service.QueryOpenAsync(deviceId, page, 20, cancellationToken);
+        var result = await _service.QueryOpenAsync(deviceId, page, pageSize, cancellationToken);
 
-        ViewBag.DeviceId = deviceId;
+        var items = result.Items.Select(e => new
+        {
+            id = e.Id,
+            deviceId = e.DeviceId,
+            message = e.Message,
+            occurredAt = e.OccurredAt > DateTime.MinValue ? e.OccurredAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "",
+            duration = FaultDisposalService.DescribeDuration(e),
+            eventKey = e.EventKey,
+        }).ToList();
 
-        return View(result);
+        return Json(0, "ok", new
+        {
+            items,
+            total = result.Total,
+            page = result.Page,
+            pageSize = result.PageSize,
+            totalPages = result.TotalPages,
+        });
     }
 
     /// <summary>手动关闭一条故障。</summary>
@@ -51,9 +83,13 @@ public class FaultDisposalController : EfbmAdminController
     /// <param name="remark">关闭原因，必填并写进审计。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>关闭结果。</returns>
+    /// <remarks>
+    /// 参数必须显式 <c>[FromForm]</c>：WebAPI 版 Cube 的模型绑定对自定义动作默认不取表单值，
+    /// 不加会把 id 收成 0、remark 收成 null（表现为「故障 ID 必须大于 0」）。
+    /// </remarks>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Update)]
-    public async Task<ActionResult> Close(Int64 id, String remark, CancellationToken cancellationToken)
+    public async Task<ActionResult> Close([FromForm] Int64 id, [FromForm] String remark, CancellationToken cancellationToken)
     {
         if (id <= 0) return Json(400, "故障 ID 必须大于 0");
         if (!Confirmed("Close")) return Json(400, ConfirmHint("手动关闭故障"));
@@ -64,7 +100,7 @@ public class FaultDisposalController : EfbmAdminController
             result.Success ? $"设备 {result.Fault?.DeviceId}；原因：{remark}" : result.Reason, id);
 
         return result.Success
-            ? Json(0, $"已关闭（设备 {result.Fault?.DeviceId}）", new { id, result.Fault?.DeviceId })
+            ? Json(0, $"已关闭（设备 {result.Fault?.DeviceId}）", new { id, deviceId = result.Fault?.DeviceId })
             : Json(409, result.Reason);
     }
 }

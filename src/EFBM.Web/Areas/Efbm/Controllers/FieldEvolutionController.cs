@@ -12,6 +12,10 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 只做三件事：看代码字典里有什么、看报文里冒出哪些没登记的字段、把没登记的补上中文名与类型。
 /// 补登<b>不会</b>自动建列，固化仍然要走「改 Model.xml → 重新生成 → 回溯回填」的正式流程（需求说明 §3.7），
 /// 页面上的「是否已固化」只是给人看的标记，不影响解析。
+///
+/// WebAPI 版 Cube 没有 MVC 视图引擎，页面改为独立静态页（<c>wwwroot/admin/field-evolution.html</c>）：
+/// <see cref="Scan"/> 提供一次扫描的全部数据，<see cref="Register"/> / <see cref="Backfill"/> / <see cref="Delete"/>
+/// 承载三个写动作。静态页与 SPA 共用 <c>localStorage</c> 里的 Bearer 令牌，不需要二次登录。
 /// </remarks>
 [EfbmArea]
 [Menu(102, true, Icon = "fa-sitemap")]
@@ -31,17 +35,96 @@ public class FieldEvolutionController : EfbmAdminController
         _backfill = backfill ?? throw new ArgumentNullException(nameof(backfill));
     }
 
-    /// <summary>字段字典与新增字段监测页。</summary>
+    /// <summary>字段演进入口：跳到静态页。</summary>
+    /// <returns>重定向到 <c>/admin/field-evolution.html</c>。</returns>
+    /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
+    [EntityAuthorize(PermissionFlags.Detail)]
+    public ActionResult Index() => Redirect("/admin/field-evolution.html");
+
+    /// <summary>扫描未登记字段并连同字典一起返回（供静态页渲染）。</summary>
     /// <param name="days">统计窗口天数，默认 7 天。</param>
     /// <param name="maxRows">扫描条数上限，默认 2000。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    /// <returns>页面视图。</returns>
+    /// <returns><c>{ code, message, data }</c>，data 为一次完整快照。</returns>
+    /// <remarks>
+    /// 字段名显式写成小写：静态页直接用 <c>data.unknown</c> 等属性访问，不依赖序列化命名策略，
+    /// 避免 Cube 改 JsonOptions 后前端静默取到 undefined。
+    /// 时间统一格式化成字符串再下发，前端不再做时区推算。
+    /// </remarks>
+    [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    public async Task<ActionResult> Index(Int32 days, Int32 maxRows, CancellationToken cancellationToken)
+    public async Task<ActionResult> Scan(Int32 days, Int32 maxRows, CancellationToken cancellationToken)
     {
-        ViewBag.JsonTypes = FieldEvolutionService.JsonTypes;
+        var snapshot = await _service.ScanAsync(days, maxRows, cancellationToken);
 
-        return View(await _service.ScanAsync(days, maxRows, cancellationToken));
+        static String Fmt(DateTime time) => time == default || time == DateTime.MinValue || time == DateTime.MaxValue
+            ? String.Empty
+            : time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+
+        var unknown = snapshot.Candidates.Where(e => !e.Registered).Select(e => new
+        {
+            @event = e.Event,
+            eventText = FieldEvolutionService.DescribeEvent(e.Event),
+            fieldName = e.FieldName,
+            count = e.Count,
+            firstSeen = Fmt(e.FirstSeen),
+            lastSeen = Fmt(e.LastSeen),
+            inferredType = e.InferredType,
+            sample = e.Sample,
+            sampleDeviceId = e.SampleDeviceId,
+            sampleEventId = e.SampleEventId,
+        }).ToList();
+
+        var hit = snapshot.Candidates.Where(e => e.Registered).Select(e => new
+        {
+            @event = e.Event,
+            eventText = FieldEvolutionService.DescribeEvent(e.Event),
+            fieldName = e.FieldName,
+            count = e.Count,
+        }).ToList();
+
+        var known = snapshot.Known
+            .OrderBy(e => e.Event, StringComparer.Ordinal)
+            .ThenBy(e => e.FieldName, StringComparer.Ordinal)
+            .Select(e => new
+            {
+                @event = e.Event,
+                eventText = FieldEvolutionService.DescribeEvent(e.Event),
+                fieldName = e.FieldName,
+                displayName = e.DisplayName,
+                jsonType = e.JsonType,
+                solidified = e.Solidified,
+                column = e.Column,
+                source = e.Source,
+            }).ToList();
+
+        var registered = snapshot.Registered.Select(e => new
+        {
+            @event = e.Event,
+            eventText = FieldEvolutionService.DescribeEvent(e.Event),
+            fieldName = e.FieldName,
+            displayName = e.DisplayName,
+            jsonType = e.JsonType,
+            solidified = e.Solidified,
+            source = e.Source,
+            dictId = e.DictId,
+            remark = e.Remark,
+        }).ToList();
+
+        return Json(0, "ok", new
+        {
+            from = snapshot.From.ToString("yyyy-MM-dd HH:mm"),
+            to = snapshot.To.ToString("yyyy-MM-dd HH:mm"),
+            days = snapshot.From == default ? FieldEvolutionService.DefaultDays : Math.Max(1, (Int32)(snapshot.To - snapshot.From).TotalDays),
+            maxRows = snapshot.MaxRows == 0 ? FieldEvolutionService.DefaultMaxRows : snapshot.MaxRows,
+            scannedRows = snapshot.ScannedRows,
+            truncated = snapshot.Truncated,
+            jsonTypes = FieldEvolutionService.JsonTypes,
+            unknown,
+            hit,
+            known,
+            registered,
+        });
     }
 
     /// <summary>登记或修改一个字段的中文名 / 类型 / 所属事件 / 是否已固化。</summary>
@@ -54,10 +137,12 @@ public class FieldEvolutionController : EfbmAdminController
     /// <param name="remark">备注。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>登记结果。</returns>
+    /// <remarks>参数必须显式 <c>[FromForm]</c>，否则 WebAPI 版的模型绑定收不到表单值。</remarks>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Update)]
-    public async Task<ActionResult> Register(Int64 id, String eventName, String fieldName, String displayName,
-        String jsonType, Boolean solidified, String remark, CancellationToken cancellationToken)
+    public async Task<ActionResult> Register([FromForm] Int64 id, [FromForm] String eventName, [FromForm] String fieldName,
+        [FromForm] String displayName, [FromForm] String jsonType, [FromForm] Boolean solidified, [FromForm] String remark,
+        CancellationToken cancellationToken)
     {
         if (!Confirmed("Register")) return Json(400, ConfirmHint("登记字段"));
 
@@ -84,7 +169,8 @@ public class FieldEvolutionController : EfbmAdminController
     /// <remarks>数据量大时单次会受上限截断，返回里 <c>truncated=true</c> 表示可再点一次继续推进。</remarks>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Update)]
-    public async Task<ActionResult> Backfill(String eventName, String fieldName, Int32 days, Boolean dryRun, CancellationToken cancellationToken)
+    public async Task<ActionResult> Backfill([FromForm] String eventName, [FromForm] String fieldName, [FromForm] Int32 days,
+        [FromForm] Boolean dryRun, CancellationToken cancellationToken)
     {
         if (!Confirmed("Backfill")) return Json(400, ConfirmHint("回溯回填"));
 
@@ -108,7 +194,7 @@ public class FieldEvolutionController : EfbmAdminController
     /// <returns>删除结果。</returns>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Delete)]
-    public async Task<ActionResult> Delete(Int64 id, CancellationToken cancellationToken)
+    public async Task<ActionResult> Delete([FromForm] Int64 id, CancellationToken cancellationToken)
     {
         if (id <= 0) return Json(400, "登记 ID 必须大于 0");
         if (!Confirmed("Delete")) return Json(400, ConfirmHint("删除字段登记"));

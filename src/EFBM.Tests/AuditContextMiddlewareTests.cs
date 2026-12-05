@@ -56,6 +56,19 @@ public sealed class AuditContextMiddlewareTests
         Assert.Equal(String.Empty, seen.IP);
     }
 
+    [Fact(DisplayName = "审计中间件_令牌非法_回落system身份且不抛异常")]
+    public async Task Invoke_InvalidToken_FallsBackToSystem()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Authorization = "Bearer not-a-jwt";
+
+        var seen = await CaptureAsync(context);
+
+        Assert.NotNull(seen);
+        Assert.Equal(0, seen.UserId);
+        Assert.Equal("system", seen.UserName);
+    }
+
     [Theory(DisplayName = "审计中间件_来源IP归一化_回环与映射地址")]
     [InlineData("::1", "127.0.0.1")]
     [InlineData("::ffff:192.168.1.10", "192.168.1.10")]

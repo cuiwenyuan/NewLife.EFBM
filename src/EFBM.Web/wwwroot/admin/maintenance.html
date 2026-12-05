@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>数据维护 - 电动折盒机</title>
+<!--
+  数据维护页（WebAPI 版 Cube 下的载体）
+
+  为什么是独立静态页而不是工具栏按钮：
+  SPA 的工具栏按钮只能提交「选中行主键 keys」与「当前查询条件」，没有任何输入框通道
+  （见 CubeTable 的 Vl 函数）；而本页的 5 个动作都需要手工填写起止时间、报文 ID、
+  处理状态或导出凭证，无法用 ToolbarButton 表达。故选型为「列表页工具栏放一个 link
+  按钮跳到这里」，功能零丢失。
+
+  登录态：与 SPA 共用 localStorage['token']（Bearer）。令牌过期时提示回首页重新登录。
+  二次确认：ReplayRange / Cleanup 除前端弹窗外，还按服务端要求带上 X-Confirm 头，
+  与服务端 Confirmed() 校验保持一致。
+-->
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e4e7ed;
+    --text: #303133;
+    --muted: #909399;
+    --primary: #409eff;
+    --success: #67c23a;
+    --warning: #e6a23c;
+    --danger: #f56c6c;
+    --info: #909399;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header .who { color: var(--muted); font-size: 13px; }
+  header a.back {
+    color: var(--primary);
+    text-decoration: none;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 4px 12px;
+  }
+  header a.back:hover { border-color: var(--primary); }
+  main { padding: 20px 24px 60px; max-width: 1080px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    border-top: 3px solid var(--primary);
+  }
+  .card.warn { border-top-color: var(--warning); }
+  .card.ok { border-top-color: var(--success); }
+  .card.danger { border-top-color: var(--danger); }
+  .card h2 { font-size: 15px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .card .body { padding: 14px 16px; }
+  .card .tip { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 13px; margin-bottom: 4px; color: #606266; }
+  .row { display: flex; gap: 10px; }
+  .row > .field { flex: 1; }
+  input, select {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+  }
+  input:focus, select:focus { outline: none; border-color: var(--primary); }
+  button {
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-family: inherit;
+    color: #fff;
+    background: var(--primary);
+  }
+  button:hover { opacity: .88; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.warn { background: var(--warning); }
+  button.ok { background: var(--success); }
+  button.danger { background: var(--danger); }
+  button.ghost { background: #fff; color: var(--primary); border-color: var(--primary); }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  #result {
+    margin-top: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  #result h2 { font-size: 15px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  #result pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 320px;
+    overflow: auto;
+    color: #606266;
+  }
+  #result pre.ok { color: #3d8b2f; }
+  #result pre.bad { color: #c45656; }
+  .alert {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    background: #f0f9eb;
+    border: 1px solid #e1f3d8;
+    color: #3d8b2f;
+  }
+  .alert code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 3px; }
+  .hint-missing { color: var(--danger); font-size: 13px; }
+  /* 权限不足时整块藏起来：留着按钮让人点出 403，比不显示更糟 */
+  body.no-write [data-need="write"] { display: none; }
+  body.no-delete [data-need="delete"] { display: none; }
+  #limit-tip {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fdf6ec;
+    border: 1px solid #faecd8;
+    color: #b88230;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>数据维护</h1>
+  <span class="who" id="who">读取登录态…</span>
+  <span class="spacer"></span>
+  <a class="back" href="/Efbm/DeviceEventRaw">返回报文列表</a>
+</header>
+
+<main>
+  <div id="limit-tip" hidden></div>
+  <div class="grid">
+
+    <!-- 1. 按区间批量重放 -->
+    <section class="card warn" data-need="write">
+      <h2>按区间批量重放</h2>
+      <div class="body">
+        <p class="tip">按接收时间补数，单次上限默认 500、最多 2000；超出会截断并在结果里说明。</p>
+        <div class="row">
+          <div class="field"><label>起始时间</label><input id="range-from" type="datetime-local" /></div>
+          <div class="field"><label>结束时间</label><input id="range-to" type="datetime-local" /></div>
+        </div>
+        <div class="field"><label>条数上限（0 = 默认 500）</label><input id="range-limit" type="number" value="0" /></div>
+        <button class="warn" onclick="replayRange()">开始重放</button>
+      </div>
+    </section>
+
+    <!-- 2. 标记处理状态 -->
+    <section class="card" data-need="write">
+      <h2>标记处理状态</h2>
+      <div class="body">
+        <p class="tip">只改处理状态与备注，不动报文原文。</p>
+        <div class="field"><label>报文 ID</label><input id="mark-id" type="number" placeholder="例如 123" /></div>
+        <div class="row">
+          <div class="field">
+            <label>处理状态</label>
+            <select id="mark-status">
+              <option value="0">未处理</option>
+              <option value="1">已处理</option>
+              <option value="2">已忽略</option>
+            </select>
+          </div>
+          <div class="field"><label>备注</label><input id="mark-remark" type="text" placeholder="例如：现场已确认，无需补数" /></div>
+        </div>
+        <button onclick="mark()">标记</button>
+      </div>
+    </section>
+
+    <!-- 3. 导出并生成清理凭证 -->
+    <section class="card ok">
+      <h2>导出（生成清理凭证）</h2>
+      <div class="body">
+        <p class="tip">导出 CSV 并生成一次性凭证；<b>清理必须凭这个凭证</b>，且只删导出过的部分。</p>
+        <div class="row">
+          <div class="field"><label>起始时间</label><input id="export-from" type="datetime-local" /></div>
+          <div class="field"><label>结束时间</label><input id="export-to" type="datetime-local" /></div>
+        </div>
+        <button class="ok" onclick="exportCsv()">导出</button>
+        <div id="export-box"></div>
+      </div>
+    </section>
+
+    <!-- 4. 下载导出文件 -->
+    <section class="card">
+      <h2>下载导出文件</h2>
+      <div class="body">
+        <p class="tip">按导出凭证下载 CSV；文件需存在于服务端导出目录。</p>
+        <div class="field"><label>导出凭证</label><input id="download-ticket" type="text" placeholder="导出后自动填入" /></div>
+        <button class="ghost" onclick="downloadCsv()">下载 CSV</button>
+      </div>
+    </section>
+
+    <!-- 5. 凭凭证清理 -->
+    <section class="card danger" data-need="delete">
+      <h2>凭凭证清理（不可撤销）</h2>
+      <div class="body">
+        <p class="tip">只删「Id ≤ 导出时最大主键」的报文；凭证一次性、默认 30 分钟过期。</p>
+        <div class="field"><label>导出凭证</label><input id="cleanup-ticket" type="text" placeholder="导出后自动填入" /></div>
+        <button class="danger" onclick="cleanup()">清理</button>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="result">
+    <h2>执行结果</h2>
+    <pre>（尚未执行）</pre>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // 与 SPA 共用令牌：Cube.Vue 的 auth.tokenKey 默认就是 token（可被 window.__CUBE_CONFIG__.auth.tokenKey 覆盖）
+  const TOKEN_KEY = (window.__CUBE_CONFIG__ && window.__CUBE_CONFIG__.auth && window.__CUBE_CONFIG__.auth.tokenKey) || 'token';
+  const PREFIX = '/api/Efbm/EventMaintenance';
+  const resultEl = document.querySelector('#result pre');
+
+  function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
+
+  function show(ok, text) {
+    resultEl.textContent = (ok ? '✔ ' : '✘ ') + text;
+    resultEl.className = ok ? 'ok' : 'bad';
+  }
+
+  function needLogin() {
+    show(false, '登录已失效，请回到后台首页重新登录后再操作。');
+    document.querySelector('#who').textContent = '未登录';
+  }
+
+  /** 统一请求：带 Bearer 令牌；业务码 0 视为成功。 */
+  async function call(action, body, confirmName) {
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' };
+    const tk = token();
+    if (tk) headers['Authorization'] = 'Bearer ' + tk;
+    if (confirmName) headers['X-Confirm'] = confirmName;
+
+    let res;
+    try {
+      res = await fetch(PREFIX + '/' + action, { method: 'POST', headers, body: new URLSearchParams(body) });
+    } catch (e) {
+      show(false, '网络请求失败：' + e.message);
+      return null;
+    }
+
+    if (res.status === 401) { needLogin(); return null; }
+
+    let json;
+    try { json = await res.json(); }
+    catch { show(false, '响应不是 JSON（HTTP ' + res.status + '）'); return null; }
+
+    const ok = json && json.code === 0;
+    show(ok, (json && json.message || '') + (json && json.data ? '\n' + JSON.stringify(json.data, null, 2) : ''));
+    return json;
+  }
+
+  const val = id => document.getElementById(id).value.trim();
+
+  // ---- 1. 按区间重放
+  window.replayRange = async function () {
+    const from = val('range-from'), to = val('range-to'), limit = val('range-limit') || '0';
+    if (!from || !to) return show(false, '起止时间必填');
+    if (!confirm('确认按该区间批量重放？会产生新消息并推入共享流。')) return;
+    await call('ReplayRange', { from, to, limit }, 'ReplayRange');
+  };
+
+  // ---- 2. 标记
+  window.mark = async function () {
+    const id = val('mark-id');
+    if (!id) return show(false, '报文 ID 必填');
+    await call('Mark', { id, status: val('mark-status'), remark: val('mark-remark') });
+  };
+
+  // ---- 3. 导出
+  window.exportCsv = async function () {
+    const from = val('export-from'), to = val('export-to');
+    if (!from || !to) return show(false, '起止时间必填');
+
+    const json = await call('Export', { from, to });
+    const box = document.getElementById('export-box');
+    box.innerHTML = '';
+    if (!json || !json.data) return;
+
+    const d = json.data;
+    // 自动回填，省得手工抄凭证
+    document.getElementById('download-ticket').value = d.ticketId || '';
+    document.getElementById('cleanup-ticket').value = d.ticketId || '';
+
+    const expires = d.expiresAt ? new Date(d.expiresAt).toLocaleString() : '—';
+    box.innerHTML =
+      '<div class="alert">已导出 <b>' + (d.rowCount ?? '?') + '</b> 条，凭证 <code>' + (d.ticketId || '') + '</code>（' + expires + ' 过期）<br />' +
+      '文件：<code>' + (d.filePath || '') + '</code><br />' +
+      'SHA-256：<code>' + (d.sha256 || '') + '</code></div>';
+  };
+
+  // ---- 4. 下载（用 blob，令牌在请求头里，不能直接 window.open）
+  window.downloadCsv = async function () {
+    const ticketId = val('download-ticket');
+    if (!ticketId) return show(false, '请先填写导出凭证');
+
+    const headers = { Authorization: 'Bearer ' + token() };
+    let res;
+    try {
+      res = await fetch(PREFIX + '/Download?ticketId=' + encodeURIComponent(ticketId), { headers });
+    } catch (e) { return show(false, '下载失败：' + e.message); }
+
+    if (res.status === 401) return needLogin();
+    if (!res.ok) {
+      const text = await res.text();
+      return show(false, '下载失败（HTTP ' + res.status + '）：' + text.slice(0, 200));
+    }
+
+    const blob = await res.blob();
+    const dispo = res.headers.get('content-disposition') || '';
+    const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(dispo);
+    const name = m ? decodeURIComponent(m[1]) : ('events-' + Date.now() + '.csv');
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+
+    show(true, '已下载 ' + name + '（' + blob.size + ' 字节）');
+  };
+
+  // ---- 5. 清理
+  window.cleanup = async function () {
+    const ticketId = val('cleanup-ticket');
+    if (!ticketId) return show(false, '请先填写导出凭证');
+    if (!confirm('清理不可撤销，确认已导出并核对无误？')) return;
+    await call('Cleanup', { ticketId }, 'Cleanup');
+  };
+
+  // ---- 启动：确认登录态，并按权限隐藏写操作
+  (async function () {
+    const tk = token();
+    if (!tk) { needLogin(); return; }
+
+    let cap;
+    try {
+      const res = await fetch(PREFIX + '/Capability', { headers: { Authorization: 'Bearer ' + tk } });
+      if (res.status === 401) return needLogin();
+      const json = await res.json();
+      if (!json || json.code !== 0) return show(false, (json && json.message) || '读取权限失败');
+      cap = json.data || {};
+    } catch {
+      document.querySelector('#who').textContent = '登录态未知';
+      return;
+    }
+
+    document.querySelector('#who').textContent = cap.canWrite ? '已登录' : '已登录（只读）';
+
+    const tips = [];
+    if (!cap.canWrite) { document.body.classList.add('no-write'); tips.push('修改'); }
+    if (!cap.canDelete) { document.body.classList.add('no-delete'); tips.push('删除'); }
+    if (tips.length) {
+      const tip = document.querySelector('#limit-tip');
+      tip.hidden = false;
+      tip.textContent = '当前账号（' + (cap.operatorName || '未知') + '）没有' + tips.join('、') + '权限，相关操作已隐藏。'
+        + '如需重放、标记或清理，请联系管理员在「系统管理 → 角色」中授予对应权限。';
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -17,7 +17,9 @@
     <!-- 2026-12-02 批次：Cube 6.17.2026.1202 已对齐 Core 12.1 + XCode 12.4，
          Redis 1201 同时带来连接池槽位泄漏修复。四个包与 EFBM.Data 的四个包同批升。 -->
     <PackageReference Include="NewLife.Core" Version="12.1.2026.1201" />
-    <PackageReference Include="NewLife.Cube.Core" Version="6.17.2026.1202" />
+    <!-- WebAPI 版核心（前后端分离）+ Vue 皮肤，替代原来的 NewLife.Cube.Core（MVC/Razor 层） -->
+    <PackageReference Include="NewLife.Cube" Version="6.17.2026.1202" />
+    <PackageReference Include="NewLife.Cube.Vue" Version="1.1.2026.1202" />
     <PackageReference Include="NewLife.Redis" Version="7.0.2026.1201" />
     <PackageReference Include="NewLife.Redis.Extensions" Version="7.0.2026.1201" />
   </ItemGroup>

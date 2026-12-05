@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using EFBM.Core;
 using EFBM.Data.Entities;
+using Microsoft.AspNetCore.Mvc;
 using NewLife.Cube;
 using EFBM.Web.Areas.Efbm;
+using XCode.Membership;
 
 namespace EFBM.Web.Areas.Efbm.Controllers;
 
@@ -23,4 +25,11 @@ public class ConsumerGroupController : EntityController<ConsumerGroup, ConsumerG
         ListFields.RemoveField("Remark");
         AuditFieldDisplay.Apply(ListFields, AddFormFields, EditFormFields);
     }
+
+    /// <summary>打开消费组监控页（看各组的积压、PEL 与消费者空闲情况）。</summary>
+    /// <returns>跳转到静态监控页。</returns>
+    [HttpGet]
+    [EntityAuthorize(PermissionFlags.Detail)]
+    [ToolbarButton("消费组监控", PermissionFlags.Detail, Kind = "link", Url = "/admin/queue-monitor.html", Target = "_self", Icon = "fa-tachometer", Include = "")]
+    public ActionResult Monitor() => Redirect("/admin/queue-monitor.html");
 }

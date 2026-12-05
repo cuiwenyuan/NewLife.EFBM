@@ -76,6 +76,38 @@ public static class EfbmMenuMigrator
         return count;
     }
 
+    /// <summary>把自定义页菜单指向独立静态页。</summary>
+    /// <returns>修正的菜单数。</returns>
+    /// <remarks>
+    /// Cube 扫描控制器时按约定生成 <c>/Efbm/{Controller}</c> 的 Url，而 WebAPI 版的 SPA 会接管这个路径，
+    /// 交给客户端路由处理——这些页面已经不是 SPA 里的实体页，落在那里只会显示空白。
+    /// 这里在扫描之后把它们改到 <c>wwwroot/admin/</c> 下的静态页。
+    /// 幂等：Url 已是目标值时不写库；每次启动都跑，避免 Cube 升级后重新生成又被覆盖。
+    /// </remarks>
+    public static Int32 FixStaticPageMenus()
+    {
+        var targets = new Dictionary<String, String>(StringComparer.OrdinalIgnoreCase)
+        {
+            [NewNamespace + ".EventMaintenanceController"] = "/admin/maintenance.html",
+            [NewNamespace + ".FaultDisposalController"] = "/admin/fault-disposal.html",
+            [NewNamespace + ".QueueMonitorController"] = "/admin/queue-monitor.html",
+            [NewNamespace + ".FieldEvolutionController"] = "/admin/field-evolution.html",
+        };
+
+        var count = 0;
+        foreach (var menu in Menu.FindAll())
+        {
+            if (menu.FullName == null || !targets.TryGetValue(menu.FullName, out var url)) continue;
+            if (String.Equals(menu.Url, url, StringComparison.OrdinalIgnoreCase)) continue;
+
+            menu.Url = url;
+            count += menu.Update();
+        }
+
+        if (count > 0) XTrace.WriteLine("静态页菜单已修正：{0} 项", count);
+        return count;
+    }
+
     /// <summary>删除 Cube 误把抽象基类当成控制器生成的菜单。</summary>
     /// <remarks>
     /// Cube 的 <c>ScanController</c> 按「命名空间 + 类型名后缀 Controller」扫描，不排除 abstract 类型。

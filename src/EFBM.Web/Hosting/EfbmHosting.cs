@@ -28,6 +28,10 @@ public static class EfbmHosting
     public static IServiceCollection AddEfbmCube(this IServiceCollection services)
     {
         services.AddControllersWithViews();
+        // WebAPI 版的 UseCube 内部走星尘管道（UseStardust），且大量服务注入 ITracer，
+        // 不注册会抛「No service for type 'NewLife.Log.ITracer'」。MVC 版没这要求，
+        // 本项目精简模板时去掉了星尘注册，切 WebAPI 后必须补回。
+        services.AddStardust();
         services.AddCube();                 // 权限、菜单、实体控制器扫描
 
         return services;

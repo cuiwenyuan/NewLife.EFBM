@@ -1,4 +1,4 @@
-using NewLife.Cube;
+using Microsoft.AspNetCore.Mvc;
 using NewLife.Log;
 using XCode.Membership;
 
@@ -27,8 +27,18 @@ public static class AdminAudit
     /// <param name="success">是否成功。</param>
     /// <param name="summary">结果摘要，例如「删除 1234 条」「新消息 xxx」。</param>
     /// <param name="targetId">目标主键（报文 / 死信 ID），无则省略。</param>
-    public static void Write(ControllerBaseX controller, String action, Boolean success, String summary, Int64? targetId = null)
-        => Write(action, success, summary, ManageProvider.User?.Name, targetId, controller?.HttpContext?.TraceIdentifier, controller?.UserHost);
+    public static void Write(ControllerBase controller, String action, Boolean success, String summary, Int64? targetId = null)
+        => Write(action, success, summary, ManageProvider.User?.Name, targetId, controller?.HttpContext?.TraceIdentifier, ClientIp(controller?.HttpContext));
+
+    /// <summary>取来源 IP，还原 IPv4 映射地址，与上报链路记录的格式保持一致。</summary>
+    private static String ClientIp(HttpContext context)
+    {
+        var ip = context?.Connection?.RemoteIpAddress;
+        if (ip == null) return null;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+
+        return ip.ToString();
+    }
 
     /// <summary>写一条审计（服务层 / 命令行调用，没有控制器上下文）。</summary>
     /// <param name="action">动作中文名。</param>

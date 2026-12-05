@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>消费组监控 - 电动折盒机</title>
+<!--
+  消费组监控页（WebAPI 版 Cube 下的载体）
+
+  本页纯只读，没有写动作，也不需要手工填参数，因此不需要工具栏按钮；
+  唯一的交互是「每 10 秒自动刷新」，所以做成独立静态页，直接调
+  GET /api/Efbm/QueueMonitor/Snapshot 原地重绘。
+
+  登录态：与 SPA 共用 localStorage['token']（Bearer）；令牌失效时提示回首页重新登录。
+  刷新失败保持页面现状：监控页不该因为一次网络抖动变成空白。
+-->
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e4e7ed;
+    --text: #303133;
+    --muted: #909399;
+    --primary: #409eff;
+    --success: #67c23a;
+    --warning: #e6a23c;
+    --danger: #f56c6c;
+    --info: #909399;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header .who { color: var(--muted); font-size: 13px; }
+  header a.back {
+    color: var(--primary);
+    text-decoration: none;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 4px 12px;
+  }
+  header a.back:hover { border-color: var(--primary); }
+  main { padding: 20px 24px 60px; max-width: 1280px; margin: 0 auto; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--primary);
+    border-radius: 6px;
+    padding: 14px 16px;
+  }
+  .stat.ok { border-left-color: var(--success); }
+  .stat.bad { border-left-color: var(--danger); }
+  .stat.warn { border-left-color: var(--warning); }
+  .stat .value { font-size: 26px; font-weight: 600; line-height: 1.2; }
+  .stat .label { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    border-top: 3px solid var(--primary);
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 15px;
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .card h2 .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .card .body { padding: 14px 16px; }
+  .tip { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #fafbfc; color: #606266; font-weight: 600; white-space: nowrap; }
+  tbody tr:hover { background: #fafcff; }
+  tr.zombie { background: #fef0f0; }
+  tr.slowest { background: #fdf6ec; }
+  td.mono { font-family: Consolas, Monaco, monospace; font-size: 12px; color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 24px 0; }
+
+  .badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #fff;
+    background: var(--info);
+  }
+  .badge.success { background: var(--success); }
+  .badge.warning { background: var(--warning); }
+  .badge.danger { background: var(--danger); }
+  .badge.secondary { background: #b1b3b8; }
+
+  .alert {
+    padding: 12px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    margin-bottom: 16px;
+    border: 1px solid;
+  }
+  .alert.danger { background: #fef0f0; border-color: #fde2e2; color: #c45656; }
+  .alert.warning { background: #fdf6ec; border-color: #faecd8; color: #b88230; }
+  .alert code { background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 3px; }
+  .alert b { font-weight: 600; }
+
+  .kv { width: 100%; font-size: 13px; }
+  .kv th { width: 150px; background: transparent; font-weight: 500; color: #606266; border-bottom: 1px solid var(--line); }
+  .kv td { border-bottom: 1px solid var(--line); }
+  .kv tr:last-child th, .kv tr:last-child td { border-bottom: none; }
+
+  a { color: var(--primary); }
+  #updated { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>消费组监控</h1>
+  <span class="who" id="who">读取登录态…</span>
+  <span class="spacer"></span>
+  <a class="back" href="/Efbm/ConsumerGroup">消费组登记</a>
+</header>
+
+<main>
+  <div id="alerts"></div>
+
+  <div class="stats">
+    <div class="stat" id="stat-conn">
+      <div class="value" id="v-conn">—</div>
+      <div class="label" id="l-conn">Redis 连接</div>
+    </div>
+    <div class="stat">
+      <div class="value" id="v-length">—</div>
+      <div class="label" id="l-length">Stream 长度</div>
+    </div>
+    <div class="stat">
+      <div class="value" id="v-rate">—</div>
+      <div class="label">写入速率（条/秒，两次采样差值）</div>
+    </div>
+    <div class="stat" id="stat-lag">
+      <div class="value" id="v-lag">—</div>
+      <div class="label">积压合计 · 未确认 <span id="v-pending">—</span></div>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>
+      消费组
+      <span class="tools">
+        <label><input id="auto-refresh" type="checkbox" checked /> 自动刷新（10 秒）</label>
+        <span>采样时间：<span id="updated">—</span></span>
+        <button id="btn-refresh">立即刷新</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="tip">
+        <b>lag</b> = 该组还没读到的消息条数（超过 200 条只显示下限）；<b>PEL</b> = 已投递但未确认的消息数；
+        <b>僵尸组</b> = 有积压但消费者全部空闲超过 5 分钟，或根本没有消费者。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:190px">消费组</th>
+            <th style="width:150px">归属 / 责任人</th>
+            <th style="width:100px">消费者</th>
+            <th style="width:80px">活跃中</th>
+            <th style="width:80px">PEL</th>
+            <th style="width:90px">lag</th>
+            <th style="width:110px">最长空闲</th>
+            <th style="width:160px">最后投递 ID</th>
+            <th>诊断</th>
+          </tr>
+        </thead>
+        <tbody id="group-body">
+          <tr><td colspan="9" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="stats" style="grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));">
+    <section class="card" style="margin-bottom:0">
+      <h2>安全裁剪水位</h2>
+      <div class="body">
+        <table class="kv">
+          <tr><th>开关</th><td id="trim-enabled">—</td></tr>
+          <tr><th>扫描间隔</th><td id="trim-interval">—</td></tr>
+          <tr><th>保留下限</th><td id="trim-retention">—</td></tr>
+          <tr><th>上次执行</th><td id="trim-lastrun">—</td></tr>
+          <tr><th>裁剪水位</th><td><code id="trim-watermark">—</code></td></tr>
+          <tr><th>上次删除</th><td id="trim-trimmed">—</td></tr>
+          <tr><th>结果</th><td id="trim-message">—</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:0">
+      <h2>Stream 概况</h2>
+      <div class="body">
+        <table class="kv">
+          <tr><th>Key</th><td><code id="s-key">—</code></td></tr>
+          <tr><th>首条 ID</th><td><code id="s-first">—</code></td></tr>
+          <tr><th>末条 ID</th><td><code id="s-last">—</code></td></tr>
+          <tr><th>最后写入</th><td id="s-generated">—</td></tr>
+          <tr><th>本系统落库组</th><td><code id="s-persist">—</code></td></tr>
+          <tr><th>Redis 角色</th><td id="s-role">—</td></tr>
+          <tr><th>客户端连接数</th><td id="s-clients">—</td></tr>
+          <tr><th>健康检查</th><td><a href="/health" target="_blank">/health</a>（含队列连接与长度）</td></tr>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const TOKEN_KEY = (window.__CUBE_CONFIG__ && window.__CUBE_CONFIG__.auth && window.__CUBE_CONFIG__.auth.tokenKey) || 'token';
+  const PREFIX = '/api/Efbm/QueueMonitor';
+  const REFRESH_KEY = 'efbm.queueMonitor.autoRefresh';
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const dash = v => (v === null || v === undefined || v === '') ? '—' : v;
+  const token = () => localStorage.getItem(TOKEN_KEY) || '';
+
+  function needLogin() {
+    $('who').textContent = '未登录';
+    $('group-body').innerHTML = '<tr><td colspan="9" class="empty">未登录，请回到后台首页重新登录</td></tr>';
+    document.getElementById('alerts').innerHTML =
+      '<div class="alert danger">登录已失效，请回到后台首页重新登录后再打开本页。</div>';
+  }
+
+  function setStat(id, value, cls) {
+    const box = $('stat-' + id);
+    if (box && cls !== undefined) {
+      box.className = 'stat ' + cls;
+    }
+    $('v-' + id).textContent = value;
+  }
+
+  function renderAlerts(d) {
+    const parts = [];
+
+    if (!d.connected) {
+      parts.push('<div class="alert danger">'
+        + '<b>取不到队列指标</b><br />' + esc(d.error || '未知原因')
+        + '<br /><span style="opacity:.8">纯日志模式（<code>EFBM:RedisEnabled=false</code>）下没有共享流，本页没有可监控的对象；这是配置结果，不是故障。</span>'
+        + '</div>');
+    }
+
+    const missing = d.unregistered || [];
+    if (missing.length) {
+      parts.push('<div class="alert warning">'
+        + '发现 <b>' + missing.length + '</b> 个未登记的消费组：<code>' + esc(missing.join('、')) + '</code>。'
+        + '未登记的组没有责任人，出问题时不知道找谁；请到 '
+        + '<a href="/Efbm/ConsumerGroup">消费组登记</a> 页补登记（组名必须为 <code>efbm-系统名</code>）。'
+        + '</div>');
+    }
+
+    document.getElementById('alerts').innerHTML = parts.join('');
+  }
+
+  function renderGroups(groups) {
+    const tbody = $('group-body');
+    if (!groups.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty">没有消费组：还没有任何报文写入，或 Redis 不可用</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = groups.map(g => {
+      const badges =
+        (g.isPersistGroup ? '<span class="badge success">本系统落库组</span> ' : '') +
+        (g.isSlowest ? '<span class="badge warning">最慢组</span> ' : '') +
+        (g.isZombie ? '<span class="badge danger">僵尸组</span> ' : '');
+
+      // 本系统落库组不参与「消费组登记」（TouchSeen 已把它排除在未登记之外），
+      // 这里显示「本系统内部」而不是「未登记」，避免与页首提示自相矛盾。
+      const owner = g.registered
+        ? '<span>' + esc(g.systemName || '') + '</span>'
+          + (g.owner ? '<br /><small style="color:#909399">' + esc(g.owner) + '</small>' : '')
+          + (!g.registeredEnabled ? ' <span class="badge warning">已停用</span>' : '')
+        : (g.isPersistGroup
+          ? '<span style="color:#909399">本系统内部</span>'
+          : '<span class="badge secondary">未登记</span>');
+
+      const rowCls = g.isZombie ? 'zombie' : (g.isSlowest ? 'slowest' : '');
+
+      return '<tr class="' + rowCls + '">'
+        + '<td><b>' + esc(g.name) + '</b> ' + badges + '</td>'
+        + '<td>' + owner + '</td>'
+        + '<td>' + g.consumers + '</td>'
+        + '<td>' + g.activeConsumers + '</td>'
+        + '<td>' + g.pending + '</td>'
+        + '<td>' + esc(g.lagText) + '</td>'
+        + '<td>' + esc(g.idleText) + '</td>'
+        + '<td class="mono">' + esc(dash(g.lastDeliveredId)) + '</td>'
+        + '<td style="color:#909399"><small>' + esc(g.advice || '') + '</small></td>'
+        + '</tr>';
+    }).join('');
+  }
+
+  function render(d) {
+    // 顶部四卡
+    setStat('conn', d.connected ? '已连接' : '不可用', d.connected ? 'ok' : 'bad');
+    $('l-conn').textContent = 'Redis ' + (d.redisVersion || '版本未知') + ' · 内存 ' + (d.usedMemory || '—');
+
+    $('v-length').textContent = d.length;
+    $('l-length').textContent = 'Stream 长度 ' + (d.streamKey || '');
+    $('v-rate').textContent = (d.publishRate === null || d.publishRate === undefined) ? '—' : Number(d.publishRate).toFixed(2);
+
+    $('v-lag').textContent = d.totalLag;
+    $('v-pending').textContent = d.totalPending;
+    $('stat-lag').className = 'stat ' + (d.hasZombie ? 'bad' : 'warn');
+
+    $('updated').textContent = (d.sampledAt || '').slice(11) || '—';
+
+    renderAlerts(d);
+    renderGroups(d.groups || []);
+
+    // 安全裁剪
+    const trim = d.trim || {};
+    const safe = d.safeTrim || {};
+    $('trim-enabled').textContent = (safe.enabled ? '已启用' : '未启用') + '（EFBM:SafeTrimEnabled）';
+    $('trim-interval').textContent = dash(safe.intervalSeconds) + ' 秒';
+    $('trim-retention').textContent = dash(safe.minRetentionDays) + ' 天内的数据绝不删除';
+    $('trim-lastrun').textContent = dash(trim.lastRun) === '—' ? '尚未执行' : trim.lastRun;
+    $('trim-watermark').textContent = dash(trim.watermarkId);
+    $('trim-trimmed').textContent = dash(trim.trimmed) + ' 条';
+    $('trim-message').textContent = dash(trim.message);
+
+    // Stream 概况
+    $('s-key').textContent = dash(d.streamKey);
+    $('s-first').textContent = dash(d.firstId);
+    $('s-last').textContent = dash(d.lastId);
+    $('s-generated').textContent = dash(d.lastGenerated);
+    $('s-persist').textContent = dash(d.persistGroup);
+    $('s-role').textContent = dash(d.redisRole);
+    $('s-clients').textContent = dash(d.connectedClients);
+  }
+
+  async function refresh() {
+    const tk = token();
+    if (!tk) { needLogin(); return; }
+
+    let res;
+    try {
+      res = await fetch(PREFIX + '/Snapshot', { headers: { Authorization: 'Bearer ' + tk } });
+    } catch (e) {
+      // 刷新失败保持页面现状：监控页不该因为一次网络抖动变成空白
+      console.warn('刷新消费组指标失败', e);
+      return;
+    }
+
+    if (res.status === 401) { needLogin(); return; }
+
+    let json;
+    try { json = await res.json(); } catch { return; }
+    if (!json || json.code !== 0 || !json.data) return;
+
+    render(json.data);
+  }
+
+  // 自动刷新开关记忆
+  const box = $('auto-refresh');
+  if (localStorage.getItem(REFRESH_KEY) === '0') box.checked = false;
+  box.addEventListener('change', () => localStorage.setItem(REFRESH_KEY, box.checked ? '1' : '0'));
+
+  $('btn-refresh').addEventListener('click', refresh);
+
+  (async function () {
+    await refresh();
+    if ($('who').textContent === '读取登录态…') $('who').textContent = '已登录';
+    setInterval(() => { if (box.checked) refresh(); }, 10000);
+  })();
+})();
+</script>
+</body>
+</html>

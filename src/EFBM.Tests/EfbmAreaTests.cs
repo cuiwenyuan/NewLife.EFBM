@@ -87,8 +87,10 @@ public class EfbmAreaTests
     [InlineData(typeof(ConsumerGroupController))]
     public void EntityController_WriteActionsRequireFlags(Type type)
     {
-        Assert.Equal(PermissionFlags.Insert, PermissionOf(type, "Add"));
-        Assert.Equal(PermissionFlags.Update, PermissionOf(type, "Edit"));
+        // MVC 版（Cube.Core）的动作名是 Add / Edit，WebAPI 版（Cube）是 Insert / Update。
+        // 迁移期间两版都要能过：优先认 MVC 名，找不到再认 WebAPI 名，避免换包就红一片。
+        Assert.Equal(PermissionFlags.Insert, PermissionOf(type, "Add", "Insert"));
+        Assert.Equal(PermissionFlags.Update, PermissionOf(type, "Edit", "Update"));
         Assert.Equal(PermissionFlags.Delete, PermissionOf(type, "Delete"));
     }
 
@@ -211,16 +213,21 @@ public class EfbmAreaTests
     /// <c>GetMethod</c> 会抛 <see cref="AmbiguousMatchException"/>，这里取参数最少的那个——
     /// 打开表单的动作才是暴露给路由 GET 的入口，也是权限位所在。
     /// </remarks>
-    private static PermissionFlags PermissionOf(Type type, String methodName)
+    /// <summary>取动作上的权限位。</summary>
+    /// <param name="type">控制器类型。</param>
+    /// <param name="methodName">动作名。</param>
+    /// <param name="fallbackName">备选动作名：两版 Cube 动作改名时用（Add/Insert、Edit/Update）。</param>
+    private static PermissionFlags PermissionOf(Type type, String methodName, String fallbackName = null)
     {
         var method = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .Where(e => e.Name == methodName)
+            .Where(e => e.Name == methodName || (fallbackName != null && e.Name == fallbackName))
             .OrderBy(e => e.GetParameters().Length)
             .FirstOrDefault()
-            ?? throw new InvalidOperationException($"{type.Name} 没有动作 {methodName}");
+            ?? throw new InvalidOperationException($"{type.Name} 没有动作 {methodName}" +
+                (fallbackName == null ? "" : $" / {fallbackName}"));
 
         var attr = method.GetCustomAttribute<EntityAuthorizeAttribute>(inherit: true)
-            ?? throw new InvalidOperationException($"{type.Name}.{methodName} 缺少 [EntityAuthorize]");
+            ?? throw new InvalidOperationException($"{type.Name}.{method.Name} 缺少 [EntityAuthorize]");
 
         return attr.Permission;
     }

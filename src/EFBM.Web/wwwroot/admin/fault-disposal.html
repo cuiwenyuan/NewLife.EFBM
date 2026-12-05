@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>故障处置 - 电动折盒机</title>
+<!--
+  故障处置页（WebAPI 版 Cube 下的载体）
+
+  为什么是独立静态页：手动关闭一条故障必须填写「关闭原因」（服务端强制必填并写审计），
+  而 SPA 的工具栏按钮只能提交选中行主键 keys 与当前查询条件，没有任何输入框通道
+  （见 CubeTable 的 Vl 函数），无法用 ToolbarButton 表达。
+
+  登录态：与 SPA 共用 localStorage['token']（Bearer）；令牌失效时提示回首页重新登录。
+  二次确认：关闭请求带 X-Confirm: Close，与服务端 Confirmed("Close") 校验一致。
+-->
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e4e7ed;
+    --text: #303133;
+    --muted: #909399;
+    --primary: #409eff;
+    --success: #67c23a;
+    --warning: #e6a23c;
+    --danger: #f56c6c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header .who { color: var(--muted); font-size: 13px; }
+  header a.back {
+    color: var(--primary);
+    text-decoration: none;
+    font-size: 13px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 4px 12px;
+  }
+  header a.back:hover { border-color: var(--primary); }
+  main { padding: 20px 24px 60px; max-width: 1180px; margin: 0 auto; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    border-top: 3px solid var(--primary);
+  }
+  .card h2 {
+    font-size: 15px;
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card h2 .count { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .card .body { padding: 14px 16px; }
+  .tip { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+
+  .query { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+  .query .field { display: flex; flex-direction: column; gap: 4px; }
+  .query label { font-size: 13px; color: #606266; }
+  input, select {
+    padding: 7px 10px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+  }
+  input:focus, select:focus { outline: none; border-color: var(--primary); }
+  .query input[type=text] { width: 220px; }
+  .query select { width: 110px; }
+  button {
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 7px 16px;
+    font-size: 13px;
+    font-family: inherit;
+    color: #fff;
+    background: var(--primary);
+  }
+  button:hover { opacity: .88; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.warn { background: var(--warning); }
+  button.danger { background: var(--danger); }
+  button.ghost { background: #fff; color: var(--primary); border-color: var(--primary); }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  button.plain { background: #fff; color: #606266; border-color: #dcdfe6; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #fafbfc; color: #606266; font-weight: 600; white-space: nowrap; }
+  tbody tr:hover { background: #fafcff; }
+  td.msg { word-break: break-all; }
+  td.mono { font-family: Consolas, Monaco, monospace; font-size: 12px; color: var(--muted); }
+  .empty { text-align: center; color: var(--muted); padding: 24px 0; }
+  .editor td { background: #fffdf5; }
+  .editor .inner { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .editor input[type=text] { flex: 1; min-width: 260px; }
+
+  .pager { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+  #result {
+    margin-top: 20px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  #result h2 {
+    font-size: 15px;
+    margin: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+  }
+  #result pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 260px;
+    overflow: auto;
+    color: #606266;
+  }
+  #result pre.ok { color: #3d8b2f; }
+  #result pre.bad { color: #c45656; }
+
+  #limit-tip {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fdf6ec;
+    border: 1px solid #faecd8;
+    color: #b88230;
+  }
+  .readonly-cell { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>故障处置</h1>
+  <span class="who" id="who">读取登录态…</span>
+  <span class="spacer"></span>
+  <a class="back" href="/Efbm/FaultRecord">全部故障记录</a>
+</header>
+
+<main>
+  <div id="limit-tip" hidden></div>
+  <section class="card">
+    <h2><i>未关闭故障</i><span class="count" id="total">—</span></h2>
+    <div class="body">
+      <p class="tip">
+        只列 <b>未清除</b>（Status=0）的故障，按发生时间从早到晚排列，最老的先处理。
+        关闭只改状态与清除时间，不改设备上报的故障信息；<b>关闭原因必填</b>并写入审计日志。
+      </p>
+
+      <div class="query">
+        <div class="field">
+          <label for="q-device">设备编号（留空为全部）</label>
+          <input id="q-device" type="text" placeholder="例如 BOX-001" />
+        </div>
+        <div class="field">
+          <label for="q-size">每页条数</label>
+          <select id="q-size">
+            <option value="20" selected>20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="200">200</option>
+          </select>
+        </div>
+        <button id="btn-query" onclick="reload(1)">查询</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width:70px">编号</th>
+            <th style="width:140px">设备</th>
+            <th>故障信息</th>
+            <th style="width:160px">发生时间</th>
+            <th style="width:110px">已持续</th>
+            <th style="width:120px">幂等键</th>
+            <th style="width:110px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="7" class="empty">加载中…</td></tr>
+        </tbody>
+      </table>
+
+      <div class="pager">
+        <button class="plain small" id="btn-prev" onclick="reload(page - 1)" disabled>上一页</button>
+        <span id="page-info">—</span>
+        <button class="plain small" id="btn-next" onclick="reload(page + 1)" disabled>下一页</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="result">
+    <h2>执行结果</h2>
+    <pre>（尚未执行）</pre>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // 与 SPA 共用令牌：Cube.Vue 的 auth.tokenKey 默认就是 token（可被 window.__CUBE_CONFIG__.auth.tokenKey 覆盖）
+  const TOKEN_KEY = (window.__CUBE_CONFIG__ && window.__CUBE_CONFIG__.auth && window.__CUBE_CONFIG__.auth.tokenKey) || 'token';
+  const PREFIX = '/api/Efbm/FaultDisposal';
+  const resultEl = document.querySelector('#result pre');
+
+  let page = 1;
+  let totalPages = 0;
+  // 写权限：由服务端 Capability 决定；未取到时按「无权」处理，宁可少给按钮
+  let canWrite = false;
+
+  function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
+
+  function show(ok, text) {
+    resultEl.textContent = (ok ? '✔ ' : '✘ ') + text;
+    resultEl.className = ok ? 'ok' : 'bad';
+  }
+
+  function needLogin() {
+    show(false, '登录已失效，请回到后台首页重新登录后再操作。');
+    document.querySelector('#who').textContent = '未登录';
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /** 解析统一响应 { code, message, data }。 */
+  async function parse(res) {
+    if (res.status === 401) { needLogin(); return null; }
+    let json;
+    try { json = await res.json(); }
+    catch { show(false, '响应不是 JSON（HTTP ' + res.status + '）'); return null; }
+    return json;
+  }
+
+  // ---- 列表
+  window.reload = async function (target) {
+    const tk = token();
+    if (!tk) { needLogin(); return; }
+
+    const size = document.getElementById('q-size').value;
+    const device = document.getElementById('q-device').value.trim();
+    const url = PREFIX + '/QueryOpen?page=' + (target || 1) + '&pageSize=' + encodeURIComponent(size)
+      + '&deviceId=' + encodeURIComponent(device);
+
+    const tbody = document.getElementById('rows');
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">加载中…</td></tr>';
+
+    let res;
+    try { res = await fetch(url, { headers: { Authorization: 'Bearer ' + tk } }); }
+    catch (e) { tbody.innerHTML = '<tr><td colspan="7" class="empty">网络请求失败：' + esc(e.message) + '</td></tr>'; return; }
+
+    const json = await parse(res);
+    if (!json) return;
+    if (json.code !== 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">' + esc(json.message || '查询失败') + '</td></tr>';
+      return;
+    }
+
+    const d = json.data || {};
+    const items = d.items || [];
+    page = d.page || 1;
+    totalPages = d.totalPages || 0;
+
+    document.getElementById('total').textContent = '共 ' + (d.total ?? 0) + ' 条';
+    document.getElementById('page-info').textContent = totalPages > 0 ? ('第 ' + page + ' / ' + totalPages + ' 页') : '—';
+    document.getElementById('btn-prev').disabled = page <= 1;
+    document.getElementById('btn-next').disabled = totalPages === 0 || page >= totalPages;
+
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">没有未关闭的故障</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = items.map(function (e) {
+      return '<tr id="row-' + e.id + '">'
+        + '<td>' + e.id + '</td>'
+        + '<td>' + esc(e.deviceId) + '</td>'
+        + '<td class="msg">' + esc(e.message) + '</td>'
+        + '<td>' + esc(e.occurredAt || '—') + '</td>'
+        + '<td>' + esc(e.duration || '—') + '</td>'
+        + '<td class="mono">' + esc(e.eventKey) + '</td>'
+        + '<td>' + (canWrite
+          ? '<button class="warn small" onclick="openEditor(' + e.id + ')">手动关闭</button>'
+          : '<span class="readonly-cell">只读</span>')
+        + '</td>'
+        + '</tr>';
+    }).join('');
+  };
+
+  // ---- 行内展开关闭表单
+  window.openEditor = function (id) {
+    closeEditor();
+
+    const row = document.getElementById('row-' + id);
+    if (!row) return;
+
+    const tr = document.createElement('tr');
+    tr.className = 'editor';
+    tr.id = 'editor-' + id;
+    tr.innerHTML = '<td colspan="7"><div class="inner">'
+      + '<span>关闭故障 #' + id + '，原因（必填，写进审计）：</span>'
+      + '<input type="text" id="remark-' + id + '" maxlength="200" placeholder="例如：设备已报废，现场确认无需处理" />'
+      + '<button class="danger small" onclick="doClose(' + id + ')">确认关闭（不可撤销）</button>'
+      + '<button class="plain small" onclick="closeEditor()">取消</button>'
+      + '</div><div class="tip" style="margin:8px 0 0">'
+      + '关闭后设备侧再上报 <code>FAULT_CLEARED</code> 也不会改回未清除；原因会写进审计日志。'
+      + '</div></td>';
+    row.parentNode.insertBefore(tr, row.nextSibling);
+
+    const input = document.getElementById('remark-' + id);
+    if (input) input.focus();
+  };
+
+  window.closeEditor = function () {
+    const el = document.querySelector('tr.editor');
+    if (el) el.remove();
+  };
+
+  window.doClose = async function (id) {
+    const input = document.getElementById('remark-' + id);
+    const remark = input ? input.value.trim() : '';
+    if (!remark) { show(false, '关闭原因必填'); if (input) input.focus(); return; }
+
+    const headers = {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-Requested-With': 'XMLHttpRequest',
+      'X-Confirm': 'Close',
+      Authorization: 'Bearer ' + token(),
+    };
+
+    let res;
+    try {
+      res = await fetch(PREFIX + '/Close', {
+        method: 'POST',
+        headers: headers,
+        body: new URLSearchParams({ id: String(id), remark: remark }),
+      });
+    } catch (e) { show(false, '网络请求失败：' + e.message); return; }
+
+    const json = await parse(res);
+    if (!json) return;
+
+    const ok = json.code === 0;
+    show(ok, json.message + (json.data ? '\n' + JSON.stringify(json.data) : ''));
+    if (ok) {
+      closeEditor();
+      await reload(page);
+    }
+  };
+
+  // ---- 启动：确认登录态、取写权限，再拉首页
+  (async function () {
+    const tk = token();
+    if (!tk) { needLogin(); document.getElementById('rows').innerHTML = '<tr><td colspan="7" class="empty">未登录</td></tr>'; return; }
+
+    try {
+      const res = await fetch(PREFIX + '/Capability', { headers: { Authorization: 'Bearer ' + tk } });
+      if (res.status === 401) {
+        needLogin();
+        document.getElementById('rows').innerHTML = '<tr><td colspan="7" class="empty">未登录</td></tr>';
+        return;
+      }
+      const json = await res.json();
+      if (!json || json.code !== 0) { show(false, (json && json.message) || '读取权限失败'); return; }
+
+      const cap = json.data || {};
+      canWrite = !!cap.canWrite;
+      document.querySelector('#who').textContent = canWrite ? '已登录' : '已登录（只读）';
+
+      if (!canWrite) {
+        const tip = document.querySelector('#limit-tip');
+        tip.hidden = false;
+        tip.textContent = '当前账号（' + (cap.operatorName || '未知') + '）没有修改权限，无法手动关闭故障。'
+          + '如需处置，请联系管理员在「系统管理 → 角色」中授予该菜单的修改权限。';
+      }
+    } catch {
+      document.querySelector('#who').textContent = '登录态未知';
+    }
+
+    await reload(1);
+  })();
+})();
+</script>
+</body>
+</html>
