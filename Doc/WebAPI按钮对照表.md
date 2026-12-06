@@ -1,7 +1,7 @@
 # WebAPI 版按钮对照表（P1 实测）
 
 > 实测环境：MySQL 8.0 空库 `efbm_p1` / `efbm_p1_mb`，`NewLife.Cube 6.17.2026.1202` + `NewLife.Cube.Vue 1.1.2026.1202`，Vue3 + Element Plus SPA。
-> 探测脚本：`tools/p1-probe.js`（元数据/列表/导出）、`tools/p1-crud.js`（写入闭环）。
+> 当时的探测脚本（`p1-probe.js` / `p1-crud.js` 等）已随过渡页面清理删除；表内结论是实测记录，仍可据此回归（现行门禁见 `tools/e2e-admin.sh`）。
 > 结论：**A 类 10 个实体页的全部按钮能力均已实测可用，无功能缺失。**
 
 > ⚠️ **路径已于 P6.4（2026-12-06）变化，静态页已于同日删除**：四个运维页从 `wwwroot/admin/*.html` 迁入 SPA，
