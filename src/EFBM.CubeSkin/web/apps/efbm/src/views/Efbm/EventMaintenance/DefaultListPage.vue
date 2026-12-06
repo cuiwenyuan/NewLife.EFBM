@@ -20,10 +20,10 @@
             </div>
           </template>
           <p class="tip">按接收时间补数，单次上限默认 500、最多 2000；超出会截断并在结果里说明。</p>
-          <el-form label-position="top" size="default">
+          <el-form ref="replayFormRef" :model="replay" :rules="timeRules" label-position="top" size="default">
             <el-row :gutter="12">
               <el-col :span="12">
-                <el-form-item label="起始时间">
+                <el-form-item label="起始时间" prop="from">
                   <el-date-picker
                     v-model="replay.from"
                     type="datetime"
@@ -34,7 +34,7 @@
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="结束时间">
+                <el-form-item label="结束时间" prop="to">
                   <el-date-picker
                     v-model="replay.to"
                     type="datetime"
@@ -65,8 +65,8 @@
             <div class="card-head"><span>标记处理状态</span></div>
           </template>
           <p class="tip">只改处理状态与备注，不动报文原文。</p>
-          <el-form label-position="top">
-            <el-form-item label="报文 ID">
+          <el-form ref="markFormRef" :model="mark" :rules="markRules" label-position="top">
+            <el-form-item label="报文 ID" prop="id">
               <el-input v-model="mark.id" placeholder="例如 123" />
             </el-form-item>
             <el-row :gutter="12">
@@ -97,10 +97,10 @@
             <div class="card-head"><span>导出（生成清理凭证）</span></div>
           </template>
           <p class="tip">导出 CSV 并生成一次性凭证；<b>清理必须凭这个凭证</b>，且只删导出过的部分。</p>
-          <el-form label-position="top">
+          <el-form ref="exportFormRef" :model="exportForm" :rules="timeRules" label-position="top">
             <el-row :gutter="12">
               <el-col :span="12">
-                <el-form-item label="起始时间">
+                <el-form-item label="起始时间" prop="from">
                   <el-date-picker
                     v-model="exportForm.from"
                     type="datetime"
@@ -111,7 +111,7 @@
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="结束时间">
+                <el-form-item label="结束时间" prop="to">
                   <el-date-picker
                     v-model="exportForm.to"
                     type="datetime"
@@ -134,6 +134,7 @@
             <div class="mono">文件：{{ exportInfo.filePath }}</div>
             <div class="mono">SHA-256：{{ exportInfo.sha256 }}</div>
             <div>过期：{{ formatTime(exportInfo.expiresAt) }}</div>
+            <el-button size="small" class="download-now" @click="doDownload">立即下载 CSV</el-button>
           </el-alert>
         </el-card>
       </el-col>
@@ -145,9 +146,9 @@
             <div class="card-head"><span>下载导出文件</span></div>
           </template>
           <p class="tip">按导出凭证下载 CSV；文件需存在于服务端导出目录。</p>
-          <el-form label-position="top">
-            <el-form-item label="导出凭证">
-              <el-input v-model="downloadTicket" placeholder="导出后自动填入" />
+          <el-form ref="downloadFormRef" :model="downloadForm" :rules="ticketRules" label-position="top">
+            <el-form-item label="导出凭证" prop="ticketId">
+              <el-input v-model="downloadForm.ticketId" placeholder="导出后自动填入" />
             </el-form-item>
             <el-button @click="doDownload">下载 CSV</el-button>
           </el-form>
@@ -164,9 +165,9 @@
             </div>
           </template>
           <p class="tip">只删「Id ≤ 导出时最大主键」的报文；凭证一次性、默认 30 分钟过期。</p>
-          <el-form label-position="top">
-            <el-form-item label="导出凭证">
-              <el-input v-model="cleanupTicket" placeholder="导出后自动填入" />
+          <el-form ref="cleanupFormRef" :model="cleanupForm" :rules="ticketRules" label-position="top">
+            <el-form-item label="导出凭证" prop="ticketId">
+              <el-input v-model="cleanupForm.ticketId" placeholder="导出后自动填入" />
             </el-form-item>
             <el-button type="danger" @click="askCleanup">清理</el-button>
             <div v-if="confirm === 'cleanup'" class="confirm-bar">
@@ -179,99 +180,67 @@
       </el-col>
     </el-row>
 
-    <el-card shadow="never" class="card result-card">
-      <template #header>
-        <div class="card-head"><span>执行结果</span></div>
-      </template>
-      <el-alert
-        v-if="result.text"
-        :type="result.ok ? 'success' : 'error'"
-        :closable="false"
-        :title="result.ok ? '成功' : '失败'"
-        show-icon
-      />
-      <pre class="result">{{ result.text || '（尚未执行）' }}</pre>
-    </el-card>
+    <ResultPanel :ok="result.ok" :text="result.text" />
   </div>
 </template>
 
 <script setup lang="ts">
   import { onMounted, reactive, ref } from 'vue';
-  import { ElMessage } from 'element-plus';
-  import {
-    apiDownload,
-    apiGet,
-    apiPost,
-    describeError,
-    describeResult,
-    saveBlob,
-    type ApiResult,
-  } from '../../../api/admin';
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+  import { apiDownload, apiPost, describeResult, saveBlob } from '../../../api/admin';
+  import type { ExportInfo, ExportRequest, MarkRequest, ReplayRangeRequest } from '../../../api/types';
+  import ResultPanel from '../../../components/ResultPanel.vue';
+  import { formatTime, useEfbmPage } from '../../../composables/useEfbmPage';
+  import '../../../styles/efbm.css';
 
   defineOptions({ name: 'EfbmEventMaintenancePage' });
 
   const PREFIX = '/api/Efbm/EventMaintenance';
 
+  const { canWrite, canDelete, limitTip, result, setResult, handle, loadCapability } = useEfbmPage(PREFIX, {
+    hint: '相关操作已隐藏。',
+  });
+
   const loading = ref(false);
-  const canWrite = ref(false);
-  const canDelete = ref(false);
-  const limitTip = ref('');
   const confirm = ref<'' | 'replay' | 'cleanup'>('');
-  const result = reactive<{ ok: boolean; text: string }>({ ok: true, text: '' });
 
-  const replay = reactive({ from: '', to: '', limit: 0 });
-  const mark = reactive({ id: '', status: 0, remark: '' });
-  const exportForm = reactive({ from: '', to: '' });
-  const exportInfo = ref<any>(null);
-  const downloadTicket = ref('');
-  const cleanupTicket = ref('');
+  const replayFormRef = ref<FormInstance>();
+  const markFormRef = ref<FormInstance>();
+  const exportFormRef = ref<FormInstance>();
+  const downloadFormRef = ref<FormInstance>();
+  const cleanupFormRef = ref<FormInstance>();
 
-  interface Capability {
-    canWrite: boolean;
-    canDelete: boolean;
-    operatorName?: string;
-  }
+  const replay = reactive<ReplayRangeRequest>({ from: '', to: '', limit: 0 });
+  const mark = reactive<MarkRequest>({ id: '', status: 0, remark: '' });
+  const exportForm = reactive<ExportRequest>({ from: '', to: '' });
+  const exportInfo = ref<ExportInfo | null>(null);
+  const downloadForm = reactive({ ticketId: '' });
+  const cleanupForm = reactive({ ticketId: '' });
 
-  function setResult(ok: boolean, text: string) {
-    result.ok = ok;
-    result.text = text;
-  }
+  const timeRules: FormRules = {
+    from: [{ required: true, message: '起始时间必填', trigger: 'change' }],
+    to: [{ required: true, message: '结束时间必填', trigger: 'change' }],
+  };
+  const markRules: FormRules = {
+    id: [{ required: true, message: '报文 ID 必填', trigger: 'blur' }],
+  };
+  const ticketRules: FormRules = {
+    ticketId: [{ required: true, message: '请先填写导出凭证', trigger: 'blur' }],
+  };
 
-  function handle(e: unknown) {
-    // 401 由官方 client 清令牌并跳转，文案直接用 describeError 的那句，不再让用户「回首页重新登录」
-    const { text } = describeError(e);
-    setResult(false, text);
-  }
-
-  function formatTime(v?: string) {
-    if (!v) return '—';
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? v : d.toLocaleString();
-  }
-
-  async function loadCapability() {
+  /** Element Plus 的 validate 失败会 reject，统一吞掉——红框已经给用户看了 */
+  async function valid(form: FormInstance | undefined): Promise<boolean> {
+    if (!form) return true;
     try {
-      const json = await apiGet<Capability>(`${PREFIX}/Capability`);
-      if (json.code !== 0) return;
-      const cap = json.data || ({} as Capability);
-      canWrite.value = !!cap.canWrite;
-      canDelete.value = !!cap.canDelete;
-
-      const missing: string[] = [];
-      if (!canWrite.value) missing.push('修改');
-      if (!canDelete.value) missing.push('删除');
-      if (missing.length) {
-        limitTip.value =
-          `当前账号（${cap.operatorName || '未知'}）没有${missing.join('、')}权限，相关操作已隐藏。` +
-          '如需重放、标记或清理，请联系管理员在「系统管理 → 角色」中授予对应权限。';
-      }
-    } catch (e) {
-      handle(e);
+      await form.validate();
+      return true;
+    } catch {
+      return false;
     }
   }
 
-  function askReplay() {
-    if (!replay.from || !replay.to) return ElMessage.warning('起止时间必填');
+  async function askReplay() {
+    if (!(await valid(replayFormRef.value))) return;
     confirm.value = 'replay';
   }
 
@@ -287,7 +256,7 @@
   }
 
   async function doMark() {
-    if (!mark.id) return ElMessage.warning('报文 ID 必填');
+    if (!(await valid(markFormRef.value))) return;
     try {
       const json = await apiPost(`${PREFIX}/Mark`, mark);
       const r = describeResult(json);
@@ -298,15 +267,15 @@
   }
 
   async function doExport() {
-    if (!exportForm.from || !exportForm.to) return ElMessage.warning('起止时间必填');
+    if (!(await valid(exportFormRef.value))) return;
     try {
-      const json: ApiResult = await apiPost(`${PREFIX}/Export`, exportForm);
+      const json = await apiPost<ExportInfo>(`${PREFIX}/Export`, exportForm);
       const r = describeResult(json);
       setResult(r.ok, r.text);
       if (r.ok && json.data) {
         exportInfo.value = json.data;
-        downloadTicket.value = json.data.ticketId || '';
-        cleanupTicket.value = json.data.ticketId || '';
+        downloadForm.ticketId = json.data.ticketId || '';
+        cleanupForm.ticketId = json.data.ticketId || '';
       }
     } catch (e) {
       handle(e);
@@ -314,10 +283,10 @@
   }
 
   async function doDownload() {
-    if (!downloadTicket.value) return ElMessage.warning('请先填写导出凭证');
+    if (!(await valid(downloadFormRef.value))) return;
     try {
       const { blob, fileName } = await apiDownload(
-        `${PREFIX}/Download?ticketId=${encodeURIComponent(downloadTicket.value)}`,
+        `${PREFIX}/Download?ticketId=${encodeURIComponent(downloadForm.ticketId)}`,
       );
       saveBlob(blob, fileName);
       setResult(true, `已下载 ${fileName}（${blob.size} 字节）`);
@@ -326,15 +295,15 @@
     }
   }
 
-  function askCleanup() {
-    if (!cleanupTicket.value) return ElMessage.warning('请先填写导出凭证');
+  async function askCleanup() {
+    if (!(await valid(cleanupFormRef.value))) return;
     confirm.value = 'cleanup';
   }
 
   async function doCleanup() {
     confirm.value = '';
     try {
-      const json = await apiPost(`${PREFIX}/Cleanup`, { ticketId: cleanupTicket.value }, 'Cleanup');
+      const json = await apiPost(`${PREFIX}/Cleanup`, { ticketId: cleanupForm.ticketId }, 'Cleanup');
       const r = describeResult(json);
       setResult(r.ok, r.text);
     } catch (e) {
@@ -350,65 +319,7 @@
 </script>
 
 <style scoped>
-  .efbm-page {
-    padding: 4px;
-  }
-
-  .limit-tip {
-    margin-bottom: 16px;
-  }
-
-  .card {
-    margin-bottom: 16px;
-  }
-
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-weight: 600;
-  }
-
-  .tip {
-    margin: 0 0 12px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .confirm-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    border-left: 3px solid var(--el-color-warning);
-    font-size: 13px;
-  }
-
-  .export-info {
-    margin-top: 12px;
-  }
-
-  .mono {
-    font-family: var(--el-font-family-mono, monospace);
-    font-size: 12px;
-    word-break: break-all;
-  }
-
-  .result-card .result {
-    margin: 12px 0 0;
-    padding: 12px;
-    min-height: 72px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    color: var(--el-text-color-regular);
-    font-size: 13px;
-    white-space: pre-wrap;
-    word-break: break-word;
+  .download-now {
+    margin-top: 8px;
   }
 </style>

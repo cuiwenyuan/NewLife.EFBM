@@ -51,50 +51,43 @@
         </el-table-column>
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="canWrite" size="small" type="warning" @click="openEditor(row)">手动关闭</el-button>
+            <el-button v-if="canWrite" size="small" type="warning" @click="openEditor(row as FaultItem)">手动关闭</el-button>
             <span v-else class="readonly">只读</span>
           </template>
         </el-table-column>
       </el-table>
 
-      <div class="pager">
-        <el-button size="small" :disabled="page <= 1" @click="load(page - 1)">上一页</el-button>
-        <span class="page-info">{{ totalPages > 0 ? `第 ${page} / ${totalPages} 页` : '—' }}</span>
-        <el-button size="small" :disabled="totalPages === 0 || page >= totalPages" @click="load(page + 1)">
-          下一页
-        </el-button>
-      </div>
+      <!-- 与官方实体页同一套分页器；回调拿 pageIndex/pageSize，不再手写上一页/下一页 -->
+      <CubePager
+        :key="`pager-${page}-${query.pageSize}`"
+        :total="total"
+        :current-page="page"
+        :page-size="query.pageSize"
+        :page-sizes="[20, 50, 100]"
+        layout="prev, pager, next, total"
+        :fn-pager="onPager"
+      />
     </el-card>
 
-    <el-card shadow="never" class="card result-card">
-      <template #header>
-        <div class="card-head"><span>执行结果</span></div>
-      </template>
-      <el-alert
-        v-if="result.text"
-        :type="result.ok ? 'success' : 'error'"
-        :closable="false"
-        :title="result.ok ? '成功' : '失败'"
-        show-icon
-      />
-      <pre class="result">{{ result.text || '（尚未执行）' }}</pre>
-    </el-card>
+    <ResultPanel :ok="result.ok" :text="result.text" />
 
     <el-dialog v-model="editor.visible" title="手动关闭故障" width="520px">
-      <p class="tip">
-        关闭故障 #{{ editor.id }}，原因（必填，写进审计）：
-      </p>
-      <el-input
-        v-model="editor.remark"
-        type="textarea"
-        :rows="3"
-        maxlength="200"
-        show-word-limit
-        placeholder="例如：设备已报废，现场确认无需处理"
-      />
-      <p class="tip small">
-        关闭后设备侧再上报 <code>FAULT_CLEARED</code> 也不会改回未清除；原因会写进审计日志。
-      </p>
+      <el-form ref="closeFormRef" :model="editor" :rules="closeRules" label-position="top">
+        <p class="tip">关闭故障 #{{ editor.id }}，原因必填并写进审计：</p>
+        <el-form-item prop="remark">
+          <el-input
+            v-model="editor.remark"
+            type="textarea"
+            :rows="3"
+            maxlength="200"
+            show-word-limit
+            placeholder="例如：设备已报废，现场确认无需处理"
+          />
+        </el-form-item>
+        <p class="tip small">
+          关闭后设备侧再上报 <code>FAULT_CLEARED</code> 也不会改回未清除；原因会写进审计日志。
+        </p>
+      </el-form>
       <template #footer>
         <el-button @click="editor.visible = false">取消</el-button>
         <el-button type="danger" :loading="editor.saving" @click="doClose">确认关闭（不可撤销）</el-button>
@@ -105,59 +98,36 @@
 
 <script setup lang="ts">
   import { onMounted, reactive, ref } from 'vue';
-  import { ElMessage } from 'element-plus';
-  import { apiGet, apiPost, describeError, describeResult } from '../../../api/admin';
+  import type { FormInstance, FormRules } from 'element-plus';
+  import CubePager from '@newlifex/cube-vue/core/components/CubePager.vue';
+  import { apiGet, apiPost, describeResult } from '../../../api/admin';
+  import type { FaultItem, QueryOpenData } from '../../../api/types';
+  import ResultPanel from '../../../components/ResultPanel.vue';
+  import { useEfbmPage } from '../../../composables/useEfbmPage';
+  import '../../../styles/efbm.css';
 
   defineOptions({ name: 'EfbmFaultDisposalPage' });
 
   const PREFIX = '/api/Efbm/FaultDisposal';
 
-  interface FaultItem {
-    id: number;
-    deviceId: string;
-    message: string;
-    occurredAt: string;
-    duration: string;
-    eventKey: string;
-  }
+  // 本页没有删除动作，权限黄条只提醒「修改」
+  const { canWrite, limitTip, result, setResult, handle, loadCapability } = useEfbmPage(PREFIX, {
+    useWrite: true,
+    useDelete: false,
+    hint: '「手动关闭」按钮已隐藏。',
+  });
 
   const loading = ref(false);
-  const canWrite = ref(false);
-  const limitTip = ref('');
   const items = ref<FaultItem[]>([]);
   const total = ref(0);
   const page = ref(1);
-  const totalPages = ref(0);
-  const result = reactive<{ ok: boolean; text: string }>({ ok: true, text: '' });
   const query = reactive({ deviceId: '', pageSize: 20 });
   const editor = reactive({ visible: false, id: 0, remark: '', saving: false });
+  const closeFormRef = ref<FormInstance>();
 
-  function setResult(ok: boolean, text: string) {
-    result.ok = ok;
-    result.text = text;
-  }
-
-  function handle(e: unknown) {
-    // 401 由官方 client 清令牌并跳转，文案直接用 describeError 的那句，不再让用户「回首页重新登录」
-    const { text } = describeError(e);
-    setResult(false, text);
-  }
-
-  async function loadCapability() {
-    try {
-      const json = await apiGet<any>(`${PREFIX}/Capability`);
-      if (json.code !== 0) return;
-      const cap = json.data || {};
-      canWrite.value = !!cap.canWrite;
-      if (!canWrite.value) {
-        limitTip.value =
-          `当前账号（${cap.operatorName || '未知'}）没有修改权限，「手动关闭」按钮已隐藏。` +
-          '如需处置故障，请联系管理员在「系统管理 → 角色」中授予对应权限。';
-      }
-    } catch (e) {
-      handle(e);
-    }
-  }
+  const closeRules: FormRules = {
+    remark: [{ required: true, message: '关闭原因必填', trigger: 'blur' }],
+  };
 
   async function load(target = 1) {
     loading.value = true;
@@ -166,13 +136,12 @@
         `${PREFIX}/QueryOpen?page=${target || 1}` +
         `&pageSize=${encodeURIComponent(String(query.pageSize))}` +
         `&deviceId=${encodeURIComponent(query.deviceId.trim())}`;
-      const json = await apiGet<any>(url);
+      const json = await apiGet<QueryOpenData>(url);
       if (json.code !== 0) return setResult(false, json.message || '查询失败');
 
-      const d = json.data || {};
+      const d = json.data || ({} as QueryOpenData);
       items.value = d.items || [];
       page.value = d.page || 1;
-      totalPages.value = d.totalPages || 0;
       total.value = d.total ?? 0;
     } catch (e) {
       handle(e);
@@ -181,24 +150,35 @@
     }
   }
 
+  /** CubePager 回调：{ params: { pageIndex, pageSize }, type } */
+  function onPager(ctx: { params: { pageIndex: number; pageSize: number } }) {
+    query.pageSize = ctx.params.pageSize;
+    void load(ctx.params.pageIndex);
+  }
+
   function openEditor(row: FaultItem) {
     editor.visible = true;
     editor.id = row.id;
     editor.remark = '';
+    closeFormRef.value?.clearValidate();
   }
 
   async function doClose() {
-    const remark = editor.remark.trim();
-    if (!remark) return ElMessage.warning('关闭原因必填');
+    if (!closeFormRef.value) return;
+    try {
+      await closeFormRef.value.validate();
+    } catch {
+      return;
+    }
 
     editor.saving = true;
     try {
-      const json = await apiPost(`${PREFIX}/Close`, { id: editor.id, remark }, 'Close');
+      const json = await apiPost(`${PREFIX}/Close`, { id: editor.id, remark: editor.remark.trim() }, 'Close');
       const r = describeResult(json);
       setResult(r.ok, r.text);
       if (r.ok) {
         editor.visible = false;
-        await load(page.value > 1 && items.value.length === 1 ? page.value - 1 : page.value);
+        await load(items.value.length === 1 && page.value > 1 ? page.value - 1 : page.value);
       }
     } catch (e) {
       handle(e);
@@ -212,89 +192,3 @@
     await load(1);
   });
 </script>
-
-<style scoped>
-  .efbm-page {
-    padding: 4px;
-  }
-
-  .limit-tip {
-    margin-bottom: 16px;
-  }
-
-  .card {
-    margin-bottom: 16px;
-  }
-
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-weight: 600;
-  }
-
-  .head-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 400;
-  }
-
-  .total {
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-  }
-
-  .query-form {
-    margin-bottom: 4px;
-  }
-
-  .mono {
-    font-family: var(--el-font-family-mono, monospace);
-    font-size: 12px;
-  }
-
-  .readonly {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-    margin-top: 12px;
-  }
-
-  .page-info {
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-  }
-
-  .tip {
-    margin: 0 0 10px;
-    color: var(--el-text-color-regular);
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .tip.small {
-    margin: 10px 0 0;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  .result-card .result {
-    margin: 12px 0 0;
-    padding: 12px;
-    min-height: 72px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    color: var(--el-text-color-regular);
-    font-size: 13px;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-</style>

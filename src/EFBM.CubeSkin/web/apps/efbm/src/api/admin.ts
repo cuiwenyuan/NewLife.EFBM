@@ -18,17 +18,13 @@ import { client } from '@newlifex/cube-vue/core/utils/request';
 import { getAccessToken } from '@newlifex/cube-vue/core/utils/token';
 import { getConfig } from '@newlifex/cube-vue/core/configure';
 import { resolveRequestUrl } from '@newlifex/cube';
+import type { ApiResult } from './types';
+
+export type { ApiResult } from './types';
 
 /** 取当前登录令牌（与 SPA 同一配置源） */
 export function getToken(): string {
   return getAccessToken() || '';
-}
-
-/** 统一响应体 */
-export interface ApiResult<T = any> {
-  code: number;
-  message?: string;
-  data?: T;
 }
 
 /** 请求失败的原因分类，供页面决定提示措辞 */
@@ -70,7 +66,7 @@ function toApiError(e: unknown): ApiError {
 }
 
 /** GET 请求（查询类动作） */
-export async function apiGet<T = any>(path: string): Promise<ApiResult<T>> {
+export async function apiGet<T = unknown>(path: string): Promise<ApiResult<T>> {
   if (!getToken()) throw new ApiError('no-token', '未登录');
   try {
     const res = await client.request<ApiResult<T>>({ url: apiUrl(path), method: 'get' });
@@ -87,7 +83,7 @@ export async function apiGet<T = any>(path: string): Promise<ApiResult<T>> {
  * @param body    表单参数；值会被转成字符串，`undefined`/`null` 会被跳过
  * @param confirm 需要二次确认时传动作名，写入 `X-Confirm` 头
  */
-export async function apiPost<T = any>(
+export async function apiPost<T = unknown>(
   path: string,
   body: Record<string, unknown> = {},
   confirm?: string,

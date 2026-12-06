@@ -24,7 +24,7 @@
           <el-input-number v-model="scanForm.maxRows" :min="1" :max="20000" :step="500" style="width: 140px" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="scanning" @click="doScan">扫描</el-button>
+          <el-button type="primary" :loading="scanning" @click="doScan()">扫描</el-button>
         </el-form-item>
       </el-form>
       <p class="tip">
@@ -79,8 +79,8 @@
           </template>
         </el-table-column>
         <el-table-column label="操作" width="90" fixed="right">
-          <template #default="{ $index, row }">
-            <el-button v-if="canWrite" size="small" @click="fillUnknown($index, row)">登记</el-button>
+          <template #default="{ row }">
+            <el-button v-if="canWrite" size="small" @click="fillUnknown(row as UnknownField)">登记</el-button>
             <span v-else class="readonly">只读</span>
           </template>
         </el-table-column>
@@ -113,8 +113,8 @@
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <template v-if="row.dictId">
-              <el-button v-if="canWrite" size="small" @click="fillRegistered(row)">修改</el-button>
-              <el-button v-if="canDelete" size="small" type="danger" @click="askDelete(row)">删除</el-button>
+              <el-button v-if="canWrite" size="small" @click="fillRegistered(row as KnownField)">修改</el-button>
+              <el-button v-if="canDelete" size="small" type="danger" @click="askDelete(row as KnownField)">删除</el-button>
               <span v-if="!canWrite && !canDelete" class="readonly">只读</span>
             </template>
           </template>
@@ -128,15 +128,15 @@
           <template #header>
             <div class="card-head"><span>登记 / 修改</span></div>
           </template>
-          <el-form label-position="top">
+          <el-form ref="registerFormRef" :model="form" :rules="registerRules" label-position="top">
             <el-row :gutter="12">
               <el-col :span="12">
-                <el-form-item label="事件名">
+                <el-form-item label="事件名" prop="eventName">
                   <el-input v-model="form.eventName" placeholder="如 FAULT_REPORTED" />
                 </el-form-item>
               </el-col>
               <el-col :span="12">
-                <el-form-item label="字段名">
+                <el-form-item label="字段名" prop="fieldName">
                   <el-input v-model="form.fieldName" placeholder="如 motorTemp" />
                 </el-form-item>
               </el-col>
@@ -204,19 +204,7 @@
       </el-col>
     </el-row>
 
-    <el-card shadow="never" class="card result-card">
-      <template #header>
-        <div class="card-head"><span>执行结果</span></div>
-      </template>
-      <el-alert
-        v-if="result.text"
-        :type="result.ok ? 'success' : 'error'"
-        :closable="false"
-        :title="result.ok ? '成功' : '失败'"
-        show-icon
-      />
-      <pre class="result">{{ result.text || '（尚未执行）' }}</pre>
-    </el-card>
+    <ResultPanel :ok="result.ok" :text="result.text" />
 
     <el-dialog v-model="del.visible" title="确认删除登记" width="480px">
       <p class="tip">
@@ -233,35 +221,47 @@
 
 <script setup lang="ts">
   import { computed, onMounted, reactive, ref } from 'vue';
-  import { ElMessage } from 'element-plus';
-  import { apiGet, apiPost, describeError, describeResult } from '../../../api/admin';
+  import type { FormInstance, FormRules } from 'element-plus';
+  import { apiGet, apiPost, describeResult } from '../../../api/admin';
+  import type {
+    BackfillPayload,
+    BackfillResult,
+    KnownField,
+    RegisterPayload,
+    RegisteredField,
+    ScanData,
+    UnknownField,
+  } from '../../../api/types';
+  import ResultPanel from '../../../components/ResultPanel.vue';
+  import { useEfbmPage } from '../../../composables/useEfbmPage';
+  import '../../../styles/efbm.css';
 
   defineOptions({ name: 'EfbmFieldEvolutionPage' });
 
   const PREFIX = '/api/Efbm/FieldEvolution';
 
+  const { canWrite, canDelete, limitTip, who, result, setResult, handle, loadCapability } = useEfbmPage(PREFIX, {
+    hint: '相关操作已隐藏。',
+  });
+
   const scanning = ref(false);
   const saving = ref(false);
   const backfilling = ref(false);
-  const canWrite = ref(false);
-  const canDelete = ref(false);
-  const limitTip = ref('');
-  const who = ref('读取登录态…');
 
-  const data = ref<any>(null);
-  const unknown = computed<any[]>(() => data.value?.unknown || []);
-  const known = computed<any[]>(() => data.value?.known || []);
-  const registered = computed<any[]>(() => data.value?.registered || []);
-  const knownRows = computed<any[]>(() => [...known.value, ...registered.value]);
+  const data = ref<ScanData | null>(null);
+  const unknown = computed<UnknownField[]>(() => data.value?.unknown || []);
+  const known = computed<KnownField[]>(() => data.value?.known || []);
+  const registered = computed<RegisteredField[]>(() => data.value?.registered || []);
+  const knownRows = computed<Array<KnownField | RegisteredField>>(() => [...known.value, ...registered.value]);
   const jsonTypes = computed<string[]>(() => data.value?.jsonTypes || ['String', 'Int32', 'Decimal', 'Boolean', 'DateTime']);
   const hitLine = computed(() => {
     const hit = data.value?.hit || [];
     if (!hit.length) return '';
-    return `窗口内命中的已登记新字段：${hit.map((e: any) => `${e.eventText}.${e.fieldName}（${e.count} 次）`).join('、')}`;
+    return `窗口内命中的已登记新字段：${hit.map((e) => `${e.eventText}.${e.fieldName}（${e.count} 次）`).join('、')}`;
   });
 
   const scanForm = reactive({ days: 7, maxRows: 2000 });
-  const form = reactive({
+  const form = reactive<RegisterPayload>({
     id: 0,
     eventName: '',
     fieldName: '',
@@ -270,53 +270,19 @@
     solidified: false,
     remark: '',
   });
-  const backfill = reactive({ eventName: '', fieldName: '', days: 0, dryRun: false });
+  const registerFormRef = ref<FormInstance>();
+  const registerRules: FormRules = {
+    eventName: [{ required: true, message: '事件名必填', trigger: 'blur' }],
+    fieldName: [{ required: true, message: '字段名必填', trigger: 'blur' }],
+  };
+  const backfill = reactive<BackfillPayload>({ eventName: '', fieldName: '', days: 0, dryRun: false });
   const backfillConfirm = ref(false);
-  const result = reactive<{ ok: boolean; text: string }>({ ok: true, text: '' });
   const del = reactive({ visible: false, id: 0, label: '', saving: false });
 
   const shortSample = (s: unknown) => {
     const v = s === null || s === undefined ? '' : String(s);
     return v.length > 120 ? `${v.slice(0, 120)}…` : v;
   };
-
-  function setResult(ok: boolean, text: string) {
-    result.ok = ok;
-    result.text = text;
-  }
-
-  function handle(e: unknown) {
-    const { kind, text } = describeError(e);
-    // 401 由官方 client 清令牌并跳转，文案直接用 describeError 的那句
-    if (kind === 'unauthorized') who.value = '未登录';
-    setResult(false, text);
-  }
-
-  async function loadCapability() {
-    try {
-      const json = await apiGet<any>(`${PREFIX}/Capability`);
-      if (json.code !== 0) return;
-      const cap = json.data || {};
-      canWrite.value = !!cap.canWrite;
-      canDelete.value = !!cap.canDelete;
-      // 取自后端审计用的操作人名，别再显示无信息的「已登录」
-      const name = String(cap.operatorName || '').trim();
-      who.value = name
-        ? `${name}${canWrite.value ? '' : '（只读）'}`
-        : canWrite.value ? '已登录' : '已登录（只读）';
-
-      const missing: string[] = [];
-      if (!canWrite.value) missing.push('修改');
-      if (!canDelete.value) missing.push('删除');
-      if (missing.length) {
-        limitTip.value =
-          `当前账号（${cap.operatorName || '未知'}）没有${missing.join('、')}权限，相关操作已隐藏。` +
-          '如需补登字段、回填历史数据或删除登记，请联系管理员在「系统管理 → 角色」中授予对应权限。';
-      }
-    } catch (e) {
-      handle(e);
-    }
-  }
 
   /**
    * 扫描窗口。announce=false 时只刷新数据、不覆盖执行结果面板——
@@ -325,12 +291,12 @@
   async function doScan(announce = true) {
     scanning.value = true;
     try {
-      const json = await apiGet<any>(
+      const json = await apiGet<ScanData>(
         `${PREFIX}/Scan?days=${encodeURIComponent(String(scanForm.days))}` +
           `&maxRows=${encodeURIComponent(String(scanForm.maxRows))}`,
       );
       if (json.code !== 0) return setResult(false, json.message || '扫描失败');
-      data.value = json.data || {};
+      data.value = json.data || ({} as ScanData);
       scanForm.days = data.value.days || scanForm.days;
       scanForm.maxRows = data.value.maxRows || scanForm.maxRows;
       if (announce)
@@ -350,14 +316,15 @@
     if (jsonType) form.jsonType = jsonType;
     form.solidified = false;
     form.remark = sample ? `样例：${sample}` : '';
+    registerFormRef.value?.clearValidate();
   }
 
-  function fillUnknown(_index: number, row: any) {
+  function fillUnknown(row: UnknownField) {
     fillForm(0, row.event, row.fieldName, row.fieldName, row.inferredType, shortSample(row.sample));
   }
 
-  function fillRegistered(row: any) {
-    fillForm(row.dictId, row.event, row.fieldName, row.displayName, row.jsonType, '');
+  function fillRegistered(row: KnownField) {
+    fillForm(row.dictId || 0, row.event, row.fieldName, row.displayName || '', row.jsonType, '');
     form.solidified = row.solidified === true;
     form.remark = row.remark || '';
   }
@@ -368,23 +335,16 @@
   }
 
   async function doRegister() {
-    if (!form.eventName.trim() || !form.fieldName.trim()) return ElMessage.warning('事件名与字段名必填');
+    if (!registerFormRef.value) return;
+    try {
+      await registerFormRef.value.validate();
+    } catch {
+      return;
+    }
 
     saving.value = true;
     try {
-      const json = await apiPost(
-        `${PREFIX}/Register`,
-        {
-          id: form.id || 0,
-          eventName: form.eventName.trim(),
-          fieldName: form.fieldName.trim(),
-          displayName: form.displayName.trim(),
-          jsonType: form.jsonType,
-          solidified: form.solidified,
-          remark: form.remark.trim(),
-        },
-        'Register',
-      );
+      const json = await apiPost(`${PREFIX}/Register`, form, 'Register');
       const r = describeResult(json);
       setResult(r.ok, r.text);
       if (r.ok) {
@@ -398,9 +358,9 @@
     }
   }
 
-  function askDelete(row: any) {
+  function askDelete(row: KnownField) {
     del.visible = true;
-    del.id = row.dictId;
+    del.id = row.dictId || 0;
     del.label = `${row.eventText}.${row.fieldName}`;
   }
 
@@ -435,23 +395,14 @@
 
   function askBackfill() {
     // 试运行不写库，一次点击即可
-    if (backfill.dryRun) return doBackfill();
+    if (backfill.dryRun) return void doBackfill();
     backfillConfirm.value = true;
   }
 
   async function doBackfill() {
     backfilling.value = true;
     try {
-      const json = await apiPost(
-        `${PREFIX}/Backfill`,
-        {
-          eventName: backfill.eventName.trim(),
-          fieldName: backfill.fieldName.trim(),
-          days: backfill.days || 0,
-          dryRun: backfill.dryRun,
-        },
-        'Backfill',
-      );
+      const json = await apiPost<BackfillResult>(`${PREFIX}/Backfill`, backfill, 'Backfill');
       const r = describeResult(json);
       // r.text 已带 message/成功失败兜底，直接拼 json.message 在缺 message 时会显示 undefined
       setResult(r.ok, r.text + (json.data
@@ -477,82 +428,3 @@
     await doScan(false);
   });
 </script>
-
-<style scoped>
-  .efbm-page {
-    padding: 4px;
-  }
-
-  .limit-tip {
-    margin-bottom: 16px;
-  }
-
-  .card {
-    margin-bottom: 16px;
-  }
-
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-weight: 600;
-  }
-
-  .who {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    font-weight: 400;
-  }
-
-  .tip {
-    margin: 8px 0 0;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-    line-height: 1.7;
-  }
-
-  .hit-line {
-    margin: 10px 0 0;
-    padding: 8px 12px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    font-size: 12px;
-    color: var(--el-text-color-regular);
-  }
-
-  .mono {
-    font-family: var(--el-font-family-mono, monospace);
-    font-size: 12px;
-  }
-
-  .readonly {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  .confirm-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    border-left: 3px solid var(--el-color-warning);
-    font-size: 13px;
-  }
-
-  .result-card .result {
-    margin: 12px 0 0;
-    padding: 12px;
-    min-height: 72px;
-    border-radius: var(--el-border-radius-base);
-    background: var(--el-fill-color-light);
-    color: var(--el-text-color-regular);
-    font-size: 13px;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-</style>

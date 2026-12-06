@@ -4,7 +4,10 @@
       <div class="left">
         <el-button size="small" :loading="loading" @click="refresh">立即刷新</el-button>
         <el-checkbox v-model="autoRefresh">自动刷新（10 秒）</el-checkbox>
-        <span class="updated">sampledAt：{{ sampledAt || '—' }}</span>
+        <span class="updated">采样时间：{{ sampledText }}</span>
+        <el-tag v-if="isStale" size="small" type="warning" class="stale">
+          数据已 {{ staleSeconds }} 秒未更新
+        </el-tag>
       </div>
       <span class="who">{{ who }}</span>
     </div>
@@ -150,26 +153,28 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import { apiGet, describeError } from '../../../api/admin';
+  import type { QueueGroup, QueueSnapshot, SafeTrimInfo, TrimInfo } from '../../../api/types';
+  import { formatTime, useEfbmPage } from '../../../composables/useEfbmPage';
+  import '../../../styles/efbm.css';
 
   defineOptions({ name: 'EfbmQueueMonitorPage' });
 
   const PREFIX = '/api/Efbm/QueueMonitor';
   const REFRESH_KEY = 'efbm.queueMonitor.autoRefresh';
 
-  interface Capability {
-    canWrite: boolean;
-    canDelete: boolean;
-    operatorName?: string;
-  }
+  // 本页纯只读：只借 composable 取操作人名与统一错误文案，不生成权限黄条
+  const { who, loggedOut, handle, loadCapability } = useEfbmPage(PREFIX, {
+    useWrite: false,
+    useDelete: false,
+  });
 
   const loading = ref(false);
-  const who = ref('读取登录态…');
   const autoRefresh = ref(localStorage.getItem(REFRESH_KEY) !== '0');
 
   const connected = ref(false);
   const error = ref('');
   const unregistered = ref<string[]>([]);
-  const groups = ref<any[]>([]);
+  const groups = ref<QueueGroup[]>([]);
   const redisVersion = ref('');
   const usedMemory = ref('');
   const length = ref<number | null>(null);
@@ -177,9 +182,9 @@
   const publishRate = ref<number | null>(null);
   const totalLag = ref<number | null>(null);
   const totalPending = ref<number | null>(null);
-  const sampledAt = ref('');
-  const trim = ref<any>({});
-  const safeTrim = ref<any>({});
+  const sampledAtRaw = ref('');
+  const trim = ref<TrimInfo>({});
+  const safeTrim = ref<SafeTrimInfo>({});
   const firstId = ref('');
   const lastId = ref('');
   const lastGenerated = ref('');
@@ -187,13 +192,23 @@
   const redisRole = ref('');
   const connectedClients = ref<number | null>(null);
 
+  // 采样时间显示完整日期（原来只 slice(11)，跨天看不出是哪天）；
+  // 再给一个「数据已 N 秒未更新」的标记，避免把停止刷新误读成真的没有积压。
+  const lastSuccessAt = ref(0);
+  const now = ref(Date.now());
+  const sampledText = computed(() => formatTime(sampledAtRaw.value));
+  const staleSeconds = computed(() =>
+    lastSuccessAt.value ? Math.max(0, Math.floor((now.value - lastSuccessAt.value) / 1000)) : 0,
+  );
+  const isStale = computed(() => lastSuccessAt.value > 0 && staleSeconds.value > 30);
+
   const rateText = computed(() =>
     publishRate.value === null || publishRate.value === undefined ? '—' : Number(publishRate.value).toFixed(2),
   );
 
   const dash = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : (v as string));
 
-  function render(d: any) {
+  function render(d: QueueSnapshot) {
     connected.value = !!d.connected;
     error.value = d.error || '';
     unregistered.value = d.unregistered || [];
@@ -206,7 +221,7 @@
     publishRate.value = d.publishRate ?? null;
     totalLag.value = d.totalLag ?? null;
     totalPending.value = d.totalPending ?? null;
-    sampledAt.value = (d.sampledAt || '').slice(11);
+    sampledAtRaw.value = d.sampledAt || '';
     trim.value = d.trim || {};
     safeTrim.value = d.safeTrim || {};
     firstId.value = d.firstId || '';
@@ -215,34 +230,25 @@
     persistGroup.value = d.persistGroup || '';
     redisRole.value = d.redisRole || '';
     connectedClients.value = d.connectedClients ?? null;
-  }
 
-  /** 操作人名取后端 Capability（既有端点，和另外三页同源），不再写死「已登录」 */
-  async function loadCapability() {
-    try {
-      const json = await apiGet<Capability>(`${PREFIX}/Capability`);
-      const name = json.code === 0 ? String(json.data?.operatorName || '').trim() : '';
-      if (name) who.value = name;
-    } catch (e) {
-      // 401 由官方 client 跳转，refresh 里会标记未登录；这里不该盖掉网络错误提示
-      console.warn('读取操作人失败', e);
-    }
+    lastSuccessAt.value = Date.now();
+    now.value = lastSuccessAt.value;
   }
 
   async function refresh() {
     loading.value = true;
     try {
-      const json = await apiGet<any>(`${PREFIX}/Snapshot`);
+      const json = await apiGet<QueueSnapshot>(`${PREFIX}/Snapshot`);
       if (!json || json.code !== 0 || !json.data) return;
       render(json.data);
     } catch (e) {
       const { kind, text } = describeError(e);
       if (kind === 'unauthorized') {
         // 跳转由 client 负责。不要把 Redis 未启用的提示文案套到 401 上，那会误导排障
-        who.value = '未登录';
+        loggedOut.value = true;
         connected.value = false;
       } else {
-        // 一次网络抖动不该把监控页刷成空白，保留上一次数据
+        // 一次网络抖动不该把监控页刷成空白，保留上一次数据，陈旧标记会自己冒出来
         console.warn('刷新消费组指标失败', text);
       }
     } finally {
@@ -251,18 +257,27 @@
   }
 
   let timer: number | undefined;
+  let clockTimer: number | undefined;
 
   function startTimer() {
     stopTimer();
     timer = window.setInterval(() => {
-      if (autoRefresh.value) refresh();
+      // 标签页不可见时不做无用轮询，回到前台由时钟触发的下一次 tick 继续
+      if (autoRefresh.value && !document.hidden) void refresh();
     }, 10000);
+    clockTimer = window.setInterval(() => {
+      now.value = Date.now();
+    }, 1000);
   }
 
   function stopTimer() {
     if (timer !== undefined) {
       window.clearInterval(timer);
       timer = undefined;
+    }
+    if (clockTimer !== undefined) {
+      window.clearInterval(clockTimer);
+      clockTimer = undefined;
     }
   }
 
@@ -278,95 +293,7 @@
 </script>
 
 <style scoped>
-  .efbm-page {
-    padding: 4px;
-  }
-
-  .toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-
-  .toolbar .left {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .updated,
-  .who {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  .alert {
-    margin-bottom: 12px;
-  }
-
-  .hint {
-    margin-top: 4px;
-    opacity: 0.8;
-    font-size: 12px;
-  }
-
-  .stats {
-    margin-bottom: 16px;
-  }
-
-  .stat {
-    text-align: center;
-    border-top: 3px solid var(--el-color-primary);
-  }
-
-  .stat.ok {
-    border-top-color: var(--el-color-success);
-  }
-
-  .stat.bad {
-    border-top-color: var(--el-color-danger);
-  }
-
-  .stat-label {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  .stat-value {
-    margin: 6px 0 2px;
-    font-size: 22px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-
-  .stat-sub {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    word-break: break-all;
-  }
-
-  .card {
-    margin-bottom: 16px;
-  }
-
-  .card-head {
-    font-weight: 600;
-  }
-
-  .tag {
-    margin-left: 6px;
-  }
-
-  .mono {
-    font-family: var(--el-font-family-mono, monospace);
-    font-size: 12px;
-  }
-
-  .sub {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
+  .stale {
+    margin-left: 4px;
   }
 </style>
