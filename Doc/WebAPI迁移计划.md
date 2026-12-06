@@ -400,11 +400,11 @@ P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「�
 | 实测（2026-12-06） | `/` 渲染官方模板工作台（问候卡 / 用户与在线统计 / 性能监控 / 系统信息）；`/login` 正常；`/Efbm/Device` 出「设备台账」完整列表（关键字 + 启用筛选、新增、高级/图表、编辑/删除、开关、分页 共 2 条 20条/页）；`/assets/index-0kiKCH63.js`、`index-CRsmjvnW.css` 均 200；`/admin/*.html` 仍 200 |
 | 皮肤体积 | `EFBM.CubeSkin.dll` 7.1 MB（dist 204 文件 7.6 MB 嵌入） |
 
-**四个运维页在 SPA 内的打开方式**（2026-12-06）：官方菜单解析优先级是 `NewWindow > 站外地址 > 前端路由`
-（`core/utils/menuTab.ts` 的 `resolveMenuTarget`），而 catch-all `/:pathMatch(.*)*` 会把 `/admin/*.html`
-交给 `DefaultEntity` 渲染成空白。因此 `EfbmMenuMigrator.FixStaticPageMenus()` 在改 Url 的同时置 `NewWindow=true`，
-菜单点击由 `window.open` 直开静态页——这正是官方注释里「非实体控制器的自定义页」的承载方式。启动日志：
-`静态页菜单已修正：4 项`，菜单树 `newWindow` 全为 `true`。
+**四个运维页曾经借 `NewWindow` 挂在 SPA 外**（2026-12-06 中间态，**已被 P6.4 取代**）：官方菜单解析优先级是
+`NewWindow > 站外地址 > 前端路由`（`core/utils/menuTab.ts` 的 `resolveMenuTarget`），而 catch-all `/:pathMatch(.*)*`
+会把 `/admin/*.html` 交给 `DefaultEntity` 渲染成空白，所以当时在改 Url 的同时置 `NewWindow=true`。
+P6.4 把四页迁成 SPA 页面后，`FixStaticPageMenus` 改名为 `RestoreSpaMenus`，Url 收回 `/Efbm/{Controller}` 且 `NewWindow=false`；
+静态页只作回退保留。这条机制仍记在这里，因为将来若再增加「必须离开 SPA 的页面」，仍应走 `NewWindow=true`。
 
 **嵌入资源命名的两个坑**（`CubeEmbeddedFileProvider` 的隐性约定，官方文档没写，是从官方皮肤包里反推的）：
 
@@ -421,6 +421,17 @@ P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「�
 | **P6.2 品牌** | `configs/config.ts`：`logo` 指向 `/favicon.ico`（替换为项目自有图标）、`footer` 改为「电动折盒机上报平台 © 2026」；站点名仍由后端设置下发（顶栏「EFBM 上报 API 与管理后台」）；`appsettings.json` 加 `EFBM:SpaSkin=EFBM` 作默认值 | 首页图标与版权生效，顶栏名称不变 |
 | **P6.4 四页迁入** | `web/apps/efbm/src/views/Efbm/{EventMaintenance,FaultDisposal,QueueMonitor,FieldEvolution}/`，每页两份入口：`DefaultListPage.vue`（菜单命中时由官方 Section 机制覆盖）+ `index.vue`（深链时 `matchedMenu` 为空，走自定义视图分支），共用同一组件与 `apps/efbm/src/api/admin.ts` 请求层；`EfbmMenuMigrator.RestoreSpaMenus()` 把菜单收回 `/Efbm/{Controller}` 且 `NewWindow=false`；工具栏按钮与旧 `Index` 重定向一并改指 SPA | 浏览器逐页实测：数据维护（5 个动作卡片）、故障处置（2 条未关闭故障 + 手动关闭弹窗）、消费组监控（Redis 未启用告警 + 四张指标卡 + 安全裁剪）、字段演进（扫描 7 天 / 未登记 0 / 已登记代码 16 + 登记 1）；菜单点击与深链两条路都渲染自定义页 |
 | **P6.5 门禁** | `tools/e2e-admin.js` 新增 ⑦ SPA 层断言 11 项：菜单 url 与 `newWindow=false`、`/` 返回 `#app` 容器、`/assets/index-*.js` 可取、四页深链由 SPA 回退接住、四个旧静态页仍 200；工具栏按钮期望值改指 SPA 路由 | e2e-admin **49 项全 PASS**（在 `SpaSkin=EFBM` 下跑，主包 `/assets/index-qceIH4VA.js`）；单测 **590 通过 0 跳过** |
+
+**「系统管理 11 项 + 魔方管理 6 项要不要补页」——不需要了**（2026-12-06 实测）。这是 P6.1 自建壳时代的遗留问题：
+自建壳只有登录/菜单/列表三页，那 17 项点进去是空白。换成官方 `@newlifex/cube-vue` 基座后，元数据驱动页全部继承：
+
+- 菜单共 **34 项**（Efbm 15 / Admin 12 / Cube 7，含 3 个分类节点）
+- 逐项探 `GET /api{url}/meta`：**22 项实体页全部 `code=0`**；其余为自定义控制器（`/Admin/Index/Main`、`/Admin/Db`、
+  `/Cube/Widget`、四个运维页等），本身没有 `meta`，属预期
+- 抽查渲染：`/Admin/Lov`（值集管理，空态 + 新增按钮）、`/Admin/Index/Main`（系统信息/CPU/内存/服务器变量/加载模块）
+  均完整出页
+- `/api/Admin/Lov/meta` 返回 `code=-2 Value cannot be null` 是因为该端点**要求 `lovCode` 参数**（值集按编码查），
+  页面本身不依赖它，不是缺陷
 
 **两条入口并存的必要性**：`DefaultEntity.vue` 的模板是
 `matchedMenu ? section 覆盖 ?? AutoPage : customView ?? entityPage ?? NotFound`。
