@@ -6,5 +6,9 @@
     {
       "name": "cube-cube",
       "packageName": "/apps/cube-cube"
+    },
+    {
+      "name": "efbm",
+      "packageName": "/apps/efbm"
     }
   ]
