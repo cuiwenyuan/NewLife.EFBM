@@ -101,8 +101,8 @@ app.UseEfbmCube();
 // Cube 扫描不排除 abstract 控制器，会误把 EfbmAdminController 加成菜单；此处清理掉
 EfbmMenuMigrator.RemovePhantomMenus();
 
-// 数据维护页已迁到独立静态页（wwwroot/admin/maintenance.html），把它的菜单地址改过去
-EfbmMenuMigrator.FixStaticPageMenus();
+// 四个运维页已迁入 SPA（apps/efbm 下的 DefaultListPage），把菜单地址收回实体路由
+EfbmMenuMigrator.RestoreSpaMenus();
 
 // 菜单在 UseCube 里扫描控制器生成，角色授权必须排在它后面：把「运维 / 只读」两个内置角色
 // 的菜单权限补齐（管理员是系统角色，魔方已自动授予全部菜单）。

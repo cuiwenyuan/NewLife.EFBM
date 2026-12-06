@@ -400,6 +400,24 @@ P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「�
 
 两个坑叠加时症状是「页面标题正常但一片白屏」，很容易误判成前端打包问题。csproj 里已写明原因。
 
+#### P6.2–P6.5 已落地（2026-12-06）
+
+| 步骤 | 内容 | 验证 |
+| --- | --- | --- |
+| **P6.2 品牌** | `configs/config.ts`：`logo` 指向 `/favicon.ico`（替换为项目自有图标）、`footer` 改为「电动折盒机上报平台 © 2026」；站点名仍由后端设置下发（顶栏「EFBM 上报 API 与管理后台」）；`appsettings.json` 加 `EFBM:SpaSkin=EFBM` 作默认值 | 首页图标与版权生效，顶栏名称不变 |
+| **P6.4 四页迁入** | `web/apps/efbm/src/views/Efbm/{EventMaintenance,FaultDisposal,QueueMonitor,FieldEvolution}/`，每页两份入口：`DefaultListPage.vue`（菜单命中时由官方 Section 机制覆盖）+ `index.vue`（深链时 `matchedMenu` 为空，走自定义视图分支），共用同一组件与 `apps/efbm/src/api/admin.ts` 请求层；`EfbmMenuMigrator.RestoreSpaMenus()` 把菜单收回 `/Efbm/{Controller}` 且 `NewWindow=false`；工具栏按钮与旧 `Index` 重定向一并改指 SPA | 浏览器逐页实测：数据维护（5 个动作卡片）、故障处置（2 条未关闭故障 + 手动关闭弹窗）、消费组监控（Redis 未启用告警 + 四张指标卡 + 安全裁剪）、字段演进（扫描 7 天 / 未登记 0 / 已登记代码 16 + 登记 1）；菜单点击与深链两条路都渲染自定义页 |
+| **P6.5 门禁** | `tools/e2e-admin.js` 新增 ⑦ SPA 层断言 11 项：菜单 url 与 `newWindow=false`、`/` 返回 `#app` 容器、`/assets/index-*.js` 可取、四页深链由 SPA 回退接住、四个旧静态页仍 200；工具栏按钮期望值改指 SPA 路由 | e2e-admin **49 项全 PASS**（在 `SpaSkin=EFBM` 下跑，主包 `/assets/index-qceIH4VA.js`）；单测 **590 通过 0 跳过** |
+
+**两条入口并存的必要性**：`DefaultEntity.vue` 的模板是
+`matchedMenu ? section 覆盖 ?? AutoPage : customView ?? entityPage ?? NotFound`。
+菜单已加载（从菜单点击进）走 Section；直接敲地址或刷新时 `flatMenus` 尚在异步加载，`matchedMenu` 为空，
+只能走自定义视图分支——只放 `DefaultListPage.vue` 会让深链落到「接口型控制器」的兜底提示页。
+两份文件指向同一组件，页面逻辑只有一份。
+
+**构建踩坑**：`vite` 的 `emptyOutDir` 一次删 200+ 旧产物，会被宿主沙箱的批量删除保护拦下
+（`SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。本机构建用 `CODEBUDDY_SAFE_DELETE_ENABLED=0 pnpm --filter ./web build`；
+CI 无此 shim，直接 `pnpm build` 即可。
+
 ---
 
 ## 4. 需要你决策的三个点

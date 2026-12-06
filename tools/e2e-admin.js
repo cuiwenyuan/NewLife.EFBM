@@ -227,18 +227,19 @@ async function login(username, password) {
 
   // ---------------------------------------------------------------- ⑤ 按钮级权限（管理员）
   // 工具栏按钮不只影响显隐：kind/url/requiresSelection 一旦丢失，SPA 会渲染出点了没反应的按钮。
+  // 目标地址必须是 SPA 路由：四个运维页已迁进前端，指向 /admin/*.html 会把用户甩出 SPA 外壳。
   const TB_EXPECT = [
     [
       'DeviceEventRaw',
       [
-        ['Maintenance', 'link', '/admin/maintenance.html'],
-        ['FieldEvolution', 'link', '/admin/field-evolution.html'],
+        ['Maintenance', 'link', '/Efbm/EventMaintenance'],
+        ['FieldEvolution', 'link', '/Efbm/FieldEvolution'],
         ['ReplaySelected', 'request', 'ReplaySelected'],
       ],
     ],
-    ['FaultRecord', [['Disposal', 'link', '/admin/fault-disposal.html']]],
+    ['FaultRecord', [['Disposal', 'link', '/Efbm/FaultDisposal']]],
     ['DeadLetter', [['ReplaySelected', 'request', 'ReplaySelected']]],
-    ['ConsumerGroup', [['Monitor', 'link', '/admin/queue-monitor.html']]],
+    ['ConsumerGroup', [['Monitor', 'link', '/Efbm/QueueMonitor']]],
   ];
   for (const [name, expect] of TB_EXPECT) {
     const r = await call(`/api/Efbm/${name}/meta`, { token });
@@ -308,6 +309,67 @@ async function login(username, password) {
       }
       if (wrongCaps.length) fail(`只读账号的 Capability 不对：${wrongCaps.join('；')}`);
       else pass('只读账号在 4 个静态页上 canWrite/canDelete 全为 false（写控件会被整块隐藏）');
+    }
+  }
+
+  // ---------------------------------------------------------------- ⑦ SPA 层断言
+  // 四个运维页已从静态页迁进 SPA（apps/efbm 下的 DefaultListPage / index.vue 共用同一组件）。
+  // 这里断言「菜单口径 / 深链回退 / 前端产物可取」三件事：
+  //   - 菜单必须指回 /Efbm/{Controller}，且 newWindow=false（true 会让浏览器另开窗口跳出 SPA 外壳）；
+  //   - 深链（直接敲地址、刷新）必须由 SPA 回退接住，返回 200 + 挂载容器，而不是 404；
+  //   - index.html 引用的 /assets/* 必须可取，否则页面白屏但 HTML 仍是 200（最容易漏判的一类故障）；
+  //   - 旧静态页保留为回退，仍须 200——迁到 SPA 不等于把退路删掉。
+  {
+    const SPA_PAGES = [
+      ['EventMaintenance', '/Efbm/EventMaintenance', '/admin/maintenance.html'],
+      ['FaultDisposal', '/Efbm/FaultDisposal', '/admin/fault-disposal.html'],
+      ['QueueMonitor', '/Efbm/QueueMonitor', '/admin/queue-monitor.html'],
+      ['FieldEvolution', '/Efbm/FieldEvolution', '/admin/field-evolution.html'],
+    ];
+
+    const mt = await call('/api/Admin/Index/GetMenuTree', { token });
+    const flatMenus = [];
+    (function walk(nodes) {
+      for (const n of nodes || []) {
+        flatMenus.push(n);
+        walk(n.children);
+      }
+    })((mt.json || {}).data);
+
+    const menuProblems = [];
+    for (const [controller, spaUrl] of SPA_PAGES) {
+      const menu = flatMenus.find((m) => (m.url || '').toLowerCase() === spaUrl.toLowerCase());
+      if (!menu) {
+        menuProblems.push(`${controller} 菜单未指向 ${spaUrl}`);
+        continue;
+      }
+      if (menu.newWindow) menuProblems.push(`${controller} newWindow=true（应为 false，否则跳出 SPA）`);
+    }
+    if (menuProblems.length) fail(`运维页菜单口径不对：${menuProblems.join('；')}`);
+    else pass('四个运维页菜单均已指向 SPA 路由且 newWindow=false');
+
+    // 深链回退 + 旧静态页回退
+    const shell = await call('/');
+    const asset = /src="(\/assets\/[^"]+\.js)"/.exec(shell.text || '');
+    if (shell.status === 200 && (shell.text || '').includes('<div id="app">'))
+      pass('SPA 外壳 / 返回 200 且含挂载容器 #app');
+    else fail(`SPA 外壳 / 返回 ${shell.status}，或缺少 #app 容器`);
+
+    if (asset) {
+      const js = await call(asset[1]);
+      if (js.status === 200) pass(`SPA 主包 ${asset[1]} 可取（${js.text.length} 字节）`);
+      else fail(`SPA 主包 ${asset[1]} 返回 ${js.status}（HTML 200 但资源 404 会白屏）`);
+    } else fail('SPA 外壳里找不到 /assets/*.js 引用');
+
+    for (const [controller, spaUrl, legacy] of SPA_PAGES) {
+      const deep = await call(spaUrl);
+      if (deep.status === 200 && (deep.text || '').includes('<div id="app">'))
+        pass(`${spaUrl} 深链由 SPA 回退接住（${controller}）`);
+      else fail(`${spaUrl} 深链返回 ${deep.status}，未落到 SPA 外壳`);
+
+      const old = await call(legacy);
+      if (old.status === 200) pass(`${legacy} 旧静态页仍可访问（回退保留）`);
+      else fail(`${legacy} 旧静态页返回 ${old.status}（回退被误删）`);
     }
   }
 

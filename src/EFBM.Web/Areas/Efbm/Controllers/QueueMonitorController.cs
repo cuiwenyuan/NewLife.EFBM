@@ -14,7 +14,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// Redis 不可用时页面照常打开并显示错误摘要——运维最先要知道的就是「连不上」这件事。
 ///
 /// WebAPI 版的 Cube 没有 MVC 视图引擎，页面改为独立静态页
-/// （<c>wwwroot/admin/queue-monitor.html</c>），每 10 秒调 <see cref="Snapshot"/> 原地刷新，
+/// （<c>wwwroot/Efbm/QueueMonitor</c>），每 10 秒调 <see cref="Snapshot"/> 原地刷新，
 /// 与 SPA 共用 <c>localStorage</c> 里的 Bearer 令牌。
 /// </remarks>
 [EfbmArea]
@@ -36,9 +36,9 @@ public class QueueMonitorController : EfbmAdminController
     }
 
     /// <summary>监控页入口：跳到静态页。</summary>
-    /// <returns>重定向到 <c>/admin/queue-monitor.html</c>。</returns>
+    /// <returns>重定向到 <c>/Efbm/QueueMonitor</c>。</returns>
     [EntityAuthorize(PermissionFlags.Detail)]
-    public ActionResult Index() => Redirect("/admin/queue-monitor.html");
+    public ActionResult Index() => Redirect("/Efbm/QueueMonitor");
 
     /// <summary>指标快照（页面自动刷新用）。</summary>
     /// <param name="cancellationToken">取消令牌。</param>

@@ -30,6 +30,6 @@ public class ConsumerGroupController : EntityController<ConsumerGroup, ConsumerG
     /// <returns>跳转到静态监控页。</returns>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    [ToolbarButton("消费组监控", PermissionFlags.Detail, Kind = "link", Url = "/admin/queue-monitor.html", Target = "_self", Icon = "fa-tachometer", Include = "")]
-    public ActionResult Monitor() => Redirect("/admin/queue-monitor.html");
+    [ToolbarButton("消费组监控", PermissionFlags.Detail, Kind = "link", Url = "/Efbm/QueueMonitor", Target = "_self", Icon = "fa-tachometer", Include = "")]
+    public ActionResult Monitor() => Redirect("/Efbm/QueueMonitor");
 }

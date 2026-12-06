@@ -17,7 +17,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 关闭前要求请求头 <c>X-Confirm: Close</c>，并由服务端强制校验关闭原因必填。
 ///
 /// WebAPI 版的 Cube 没有 MVC 视图引擎，页面改为独立静态页
-/// （<c>wwwroot/admin/fault-disposal.html</c>）。静态页通过 <see cref="QueryOpen"/> 拉列表、
+/// （<c>wwwroot/Efbm/FaultDisposal</c>）。静态页通过 <see cref="QueryOpen"/> 拉列表、
 /// 通过 <see cref="Close"/> 关闭，共用 SPA 在 <c>localStorage</c> 里的 Bearer 令牌。
 /// </remarks>
 [EfbmArea]
@@ -36,10 +36,10 @@ public class FaultDisposalController : EfbmAdminController
     }
 
     /// <summary>故障处置入口：跳到静态页。</summary>
-    /// <returns>重定向到 <c>/admin/fault-disposal.html</c>。</returns>
+    /// <returns>重定向到 <c>/Efbm/FaultDisposal</c>。</returns>
     /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
     [EntityAuthorize(PermissionFlags.Detail)]
-    public ActionResult Index() => Redirect("/admin/fault-disposal.html");
+    public ActionResult Index() => Redirect("/Efbm/FaultDisposal");
 
     /// <summary>拉取未关闭故障（供静态页分页展示）。</summary>
     /// <param name="deviceId">设备编号过滤，可空。</param>

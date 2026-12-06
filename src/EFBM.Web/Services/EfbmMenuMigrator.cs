@@ -76,24 +76,24 @@ public static class EfbmMenuMigrator
         return count;
     }
 
-    /// <summary>把自定义页菜单指向独立静态页。</summary>
+    /// <summary>把四个运维页菜单收回 SPA 路由。</summary>
     /// <returns>修正的菜单数。</returns>
     /// <remarks>
-    /// Cube 扫描控制器时按约定生成 <c>/Efbm/{Controller}</c> 的 Url，而 WebAPI 版的 SPA 会接管这个路径，
-    /// 交给客户端路由处理——这些页面已经不是 SPA 里的实体页，落在那里只会显示空白。
-    /// 这里在扫描之后把它们改到 <c>wwwroot/admin/</c> 下的静态页。
-    /// 同时置 <c>NewWindow=true</c>：SPA 的菜单解析优先级是「NewWindow &gt; 站外地址 &gt; 前端路由」，
-    /// 只有 NewWindow 能让菜单绕过 vue-router 直开服务端页面（官方注释即以此方式承载非实体控制器的自定义页）。
-    /// 幂等：Url 与 NewWindow 都已达目标值时不写库；每次启动都跑，避免 Cube 升级后重新生成又被覆盖。
+    /// 这四页原先挂在 <c>wwwroot/admin/*.html</c> 静态页上（靠 <c>NewWindow=true</c> 绕开 SPA 路由）。
+    /// 现在它们的界面已迁进 SPA：<c>apps/efbm/src/views/Efbm/{Controller}/DefaultListPage.vue</c>
+    /// 通过官方 Section 机制按路由路径覆盖默认列表页，因此菜单要回到 Cube 扫描出来的
+    /// <c>/Efbm/{Controller}</c>，并把 <c>NewWindow</c> 复位。
+    /// 静态页保留（可直接访问，作为回退），本方法只负责菜单口径。
+    /// 幂等：Url 与 NewWindow 都已达目标值时不写库。
     /// </remarks>
-    public static Int32 FixStaticPageMenus()
+    public static Int32 RestoreSpaMenus()
     {
         var targets = new Dictionary<String, String>(StringComparer.OrdinalIgnoreCase)
         {
-            [NewNamespace + ".EventMaintenanceController"] = "/admin/maintenance.html",
-            [NewNamespace + ".FaultDisposalController"] = "/admin/fault-disposal.html",
-            [NewNamespace + ".QueueMonitorController"] = "/admin/queue-monitor.html",
-            [NewNamespace + ".FieldEvolutionController"] = "/admin/field-evolution.html",
+            [NewNamespace + ".EventMaintenanceController"] = "/Efbm/EventMaintenance",
+            [NewNamespace + ".FaultDisposalController"] = "/Efbm/FaultDisposal",
+            [NewNamespace + ".QueueMonitorController"] = "/Efbm/QueueMonitor",
+            [NewNamespace + ".FieldEvolutionController"] = "/Efbm/FieldEvolution",
         };
 
         var count = 0;
@@ -107,15 +107,15 @@ public static class EfbmMenuMigrator
                 menu.Url = url;
                 changed = true;
             }
-            if (!menu.NewWindow)
+            if (menu.NewWindow)
             {
-                menu.NewWindow = true;
+                menu.NewWindow = false;
                 changed = true;
             }
             if (changed) count += menu.Update();
         }
 
-        if (count > 0) XTrace.WriteLine("静态页菜单已修正：{0} 项", count);
+        if (count > 0) XTrace.WriteLine("运维页菜单已收回 SPA 路由：{0} 项", count);
         return count;
     }
 

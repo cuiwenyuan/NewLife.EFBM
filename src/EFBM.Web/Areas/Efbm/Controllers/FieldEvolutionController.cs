@@ -13,7 +13,7 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 补登<b>不会</b>自动建列，固化仍然要走「改 Model.xml → 重新生成 → 回溯回填」的正式流程（需求说明 §3.7），
 /// 页面上的「是否已固化」只是给人看的标记，不影响解析。
 ///
-/// WebAPI 版 Cube 没有 MVC 视图引擎，页面改为独立静态页（<c>wwwroot/admin/field-evolution.html</c>）：
+/// WebAPI 版 Cube 没有 MVC 视图引擎，页面改为独立静态页（<c>wwwroot/Efbm/FieldEvolution</c>）：
 /// <see cref="Scan"/> 提供一次扫描的全部数据，<see cref="Register"/> / <see cref="Backfill"/> / <see cref="Delete"/>
 /// 承载三个写动作。静态页与 SPA 共用 <c>localStorage</c> 里的 Bearer 令牌，不需要二次登录。
 /// </remarks>
@@ -36,10 +36,10 @@ public class FieldEvolutionController : EfbmAdminController
     }
 
     /// <summary>字段演进入口：跳到静态页。</summary>
-    /// <returns>重定向到 <c>/admin/field-evolution.html</c>。</returns>
+    /// <returns>重定向到 <c>/Efbm/FieldEvolution</c>。</returns>
     /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
     [EntityAuthorize(PermissionFlags.Detail)]
-    public ActionResult Index() => Redirect("/admin/field-evolution.html");
+    public ActionResult Index() => Redirect("/Efbm/FieldEvolution");
 
     /// <summary>扫描未登记字段并连同字典一起返回（供静态页渲染）。</summary>
     /// <param name="days">统计窗口天数，默认 7 天。</param>

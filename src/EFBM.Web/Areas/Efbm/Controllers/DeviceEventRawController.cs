@@ -50,8 +50,8 @@ public class DeviceEventRawController : ReadOnlyEntityController<DeviceEventRaw>
     /// </remarks>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    [ToolbarButton("数据维护", PermissionFlags.Detail, Kind = "link", Url = "/admin/maintenance.html", Target = "_self", Icon = "fa-tools", Include = "")]
-    public ActionResult Maintenance() => Redirect("/admin/maintenance.html");
+    [ToolbarButton("数据维护", PermissionFlags.Detail, Kind = "link", Url = "/Efbm/EventMaintenance", Target = "_self", Icon = "fa-tools", Include = "")]
+    public ActionResult Maintenance() => Redirect("/Efbm/EventMaintenance");
 
     /// <summary>打开字段演进页（未登记字段监测与现场补登）。</summary>
     /// <returns>跳转到静态页。</returns>
@@ -61,8 +61,8 @@ public class DeviceEventRawController : ReadOnlyEntityController<DeviceEventRaw>
     /// </remarks>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    [ToolbarButton("字段演进", PermissionFlags.Detail, Kind = "link", Url = "/admin/field-evolution.html", Target = "_self", Icon = "fa-sitemap", Include = "")]
-    public ActionResult FieldEvolution() => Redirect("/admin/field-evolution.html");
+    [ToolbarButton("字段演进", PermissionFlags.Detail, Kind = "link", Url = "/Efbm/FieldEvolution", Target = "_self", Icon = "fa-sitemap", Include = "")]
+    public ActionResult FieldEvolution() => Redirect("/Efbm/FieldEvolution");
 
     /// <summary>重放选中的报文。</summary>
     /// <param name="keys">选中行主键，逗号分隔，由列表页自动提交。</param>

@@ -32,6 +32,6 @@ public class FaultRecordController : ReadOnlyEntityController<FaultRecord>
     /// </remarks>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
-    [ToolbarButton("故障处置", PermissionFlags.Detail, Kind = "link", Url = "/admin/fault-disposal.html", Target = "_self", Icon = "fa-medkit", Include = "")]
-    public ActionResult Disposal() => Redirect("/admin/fault-disposal.html");
+    [ToolbarButton("故障处置", PermissionFlags.Detail, Kind = "link", Url = "/Efbm/FaultDisposal", Target = "_self", Icon = "fa-medkit", Include = "")]
+    public ActionResult Disposal() => Redirect("/Efbm/FaultDisposal");
 }

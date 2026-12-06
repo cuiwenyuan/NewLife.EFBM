@@ -35,14 +35,14 @@ public class EventMaintenanceController : EfbmAdminController
     }
 
     /// <summary>维护页入口：跳到静态维护页。</summary>
-    /// <returns>重定向到 <c>/admin/maintenance.html</c>。</returns>
+    /// <returns>重定向到 <c>/Efbm/EventMaintenance</c>。</returns>
     /// <remarks>
     /// WebAPI 版的 Cube 没有 MVC 视图引擎，<c>View()</c> 不可用。维护页已改为独立静态页
-    /// （<c>wwwroot/admin/maintenance.html</c>），这里只做跳转，保证旧菜单地址仍然可用。
+    /// （<c>wwwroot/Efbm/EventMaintenance</c>），这里只做跳转，保证旧菜单地址仍然可用。
     /// 页面内的 5 个动作仍走本控制器的 <c>/api/Efbm/EventMaintenance/*</c> 端点。
     /// </remarks>
     [EntityAuthorize(PermissionFlags.Detail)]
-    public ActionResult Index() => Redirect("/admin/maintenance.html");
+    public ActionResult Index() => Redirect("/Efbm/EventMaintenance");
 
     /// <summary>重放单条报文。</summary>
     /// <param name="id">报文主键。</param>

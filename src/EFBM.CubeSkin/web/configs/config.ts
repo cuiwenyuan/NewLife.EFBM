@@ -6,8 +6,9 @@ import type { EnvConfig } from '../core/configure/types';
 export const config: EnvConfig = {
   base: {
     // title 留空时使用当前语言的品牌兜底文案（topBar.brandFallback），不要写死中文
-    footer: '版权所有 © 2025',
-    logo: 'https://sso.newlifex.com/favicon.ico',
+    // EFBM：站点名由后端 Menu/Parameter 设置下发（顶栏已显示「EFBM 上报 API 与管理后台」），此处只放图标与版权
+    footer: '电动折盒机上报平台 © 2026',
+    logo: '/favicon.ico',
   },
   ui: {
     theme: {
