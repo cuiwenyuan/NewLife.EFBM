@@ -4,8 +4,9 @@
 > 探测脚本：`tools/p1-probe.js`（元数据/列表/导出）、`tools/p1-crud.js`（写入闭环）。
 > 结论：**A 类 10 个实体页的全部按钮能力均已实测可用，无功能缺失。**
 
-> ⚠️ **路径已于 P6.4（2026-12-06）变化**：四个运维页从 `wwwroot/admin/*.html` 迁入 SPA，
-> 现行入口是 `/Efbm/{EventMaintenance,FaultDisposal,QueueMonitor,FieldEvolution}`；静态页保留仅作回退。
+> ⚠️ **路径已于 P6.4（2026-12-06）变化，静态页已于同日删除**：四个运维页从 `wwwroot/admin/*.html` 迁入 SPA，
+> 现行入口是 `/Efbm/{EventMaintenance,FaultDisposal,QueueMonitor,FieldEvolution}`，源码在
+> `src/EFBM.CubeSkin/web/apps/efbm/src/views/Efbm/{Controller}/`；旧静态页地址返回 404，不再有回退页。
 > 本文 B 类章节中的 `wwwroot/admin/*.html` 为 P2 交付时的历史记录，接口与动作清单仍然有效，**页面路径不再有效**。
 
 ---

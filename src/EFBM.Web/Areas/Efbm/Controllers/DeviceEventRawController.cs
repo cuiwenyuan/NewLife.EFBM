@@ -42,11 +42,11 @@ public class DeviceEventRawController : ReadOnlyEntityController<DeviceEventRaw>
     }
 
     /// <summary>打开数据维护页（按时间区间回放、标记、导出、下载、清理）。</summary>
-    /// <returns>跳转到静态维护页。</returns>
+    /// <returns>跳转到 SPA 维护页。</returns>
     /// <remarks>
     /// 这 5 个动作都需要手工输入起止时间、报文 ID 或导出凭证，SPA 的工具栏按钮没有输入框通道
-    /// （只能提交选中行 keys 与当前查询条件），因此退化为一个链接按钮，跳到独立静态页。
-    /// 静态页与 SPA 共用 localStorage 里的 Bearer 令牌，不需要二次登录。
+    /// （只能提交选中行 keys 与当前查询条件），因此退化为一个链接按钮，跳到 SPA 内的独立页面。
+    /// 该页在 SPA 外壳内（apps/efbm），共用同一份登录态，不需要二次登录。
     /// </remarks>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]
@@ -54,7 +54,7 @@ public class DeviceEventRawController : ReadOnlyEntityController<DeviceEventRaw>
     public ActionResult Maintenance() => Redirect("/Efbm/EventMaintenance");
 
     /// <summary>打开字段演进页（未登记字段监测与现场补登）。</summary>
-    /// <returns>跳转到静态页。</returns>
+    /// <returns>跳转到 SPA 页面。</returns>
     /// <remarks>
     /// 从「这条报文里的字段是哪来的」直接跳过去看字典与未登记字段，比回侧边栏找菜单顺手。
     /// 同样是链接按钮：目标页需要手工填字段名与中文名，工具栏没有输入通道。

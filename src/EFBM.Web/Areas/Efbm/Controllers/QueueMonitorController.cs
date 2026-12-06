@@ -13,9 +13,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 只读页面（<c>Detail</c> 权限），所有数据来自 <c>XINFO</c> / <c>XPENDING</c>，不建组、不确认、不裁剪。
 /// Redis 不可用时页面照常打开并显示错误摘要——运维最先要知道的就是「连不上」这件事。
 ///
-/// WebAPI 版的 Cube 没有 MVC 视图引擎，页面改为独立静态页
-/// （<c>wwwroot/Efbm/QueueMonitor</c>），每 10 秒调 <see cref="Snapshot"/> 原地刷新，
-/// 与 SPA 共用 <c>localStorage</c> 里的 Bearer 令牌。
+/// WebAPI 版的 Cube 没有 MVC 视图引擎，页面是 SPA 内的 Vue 页面
+/// （<c>src/EFBM.CubeSkin/web/apps/efbm</c>），每 10 秒调 <see cref="Snapshot"/> 原地刷新，
+/// 与 SPA 共用同一份登录态。
 /// </remarks>
 [EfbmArea]
 [Menu(101, true, Icon = "fa-tachometer")]
@@ -35,7 +35,7 @@ public class QueueMonitorController : EfbmAdminController
         _options = options ?? throw new ArgumentNullException(nameof(options));
     }
 
-    /// <summary>监控页入口：跳到静态页。</summary>
+    /// <summary>监控页入口：跳到 SPA 页面。</summary>
     /// <returns>重定向到 <c>/Efbm/QueueMonitor</c>。</returns>
     [EntityAuthorize(PermissionFlags.Detail)]
     public ActionResult Index() => Redirect("/Efbm/QueueMonitor");
@@ -44,7 +44,7 @@ public class QueueMonitorController : EfbmAdminController
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns><c>{code,message,data}</c> 结构的 JSON，字段显式小写。</returns>
     /// <remarks>
-    /// 字段名手工写成小写而不是依赖序列化器的命名策略：静态页直接用 <c>data.groups</c> 访问，
+    /// 字段名手工写成小写而不是依赖序列化器的命名策略：前端直接用 <c>data.groups</c> 访问，
     /// Cube 调整 JsonOptions 后前端不会静默取到 <c>undefined</c>。
     /// 消费组登记信息一并返回，省掉页面再发一次请求，也让「未登记」提示与指标在同一时刻对齐。
     /// </remarks>

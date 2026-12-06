@@ -420,7 +420,8 @@ P6.4 把四页迁成 SPA 页面后，`FixStaticPageMenus` 改名为 `RestoreSpaM
 | --- | --- | --- |
 | **P6.2 品牌** | `configs/config.ts`：`logo` 指向 `/favicon.ico`（替换为项目自有图标）、`footer` 改为「电动折盒机上报平台 © 2026」；站点名仍由后端设置下发（顶栏「EFBM 上报 API 与管理后台」）；`appsettings.json` 加 `EFBM:SpaSkin=EFBM` 作默认值 | 首页图标与版权生效，顶栏名称不变 |
 | **P6.4 四页迁入** | `web/apps/efbm/src/views/Efbm/{EventMaintenance,FaultDisposal,QueueMonitor,FieldEvolution}/`，每页两份入口：`DefaultListPage.vue`（菜单命中时由官方 Section 机制覆盖）+ `index.vue`（深链时 `matchedMenu` 为空，走自定义视图分支），共用同一组件与 `apps/efbm/src/api/admin.ts` 请求层；`EfbmMenuMigrator.RestoreSpaMenus()` 把菜单收回 `/Efbm/{Controller}` 且 `NewWindow=false`；工具栏按钮与旧 `Index` 重定向一并改指 SPA | 浏览器逐页实测：数据维护（5 个动作卡片）、故障处置（2 条未关闭故障 + 手动关闭弹窗）、消费组监控（Redis 未启用告警 + 四张指标卡 + 安全裁剪）、字段演进（扫描 7 天 / 未登记 0 / 已登记代码 16 + 登记 1）；菜单点击与深链两条路都渲染自定义页 |
-| **P6.5 门禁** | `tools/e2e-admin.js` 新增 ⑦ SPA 层断言 11 项：菜单 url 与 `newWindow=false`、`/` 返回 `#app` 容器、`/assets/index-*.js` 可取、四页深链由 SPA 回退接住、四个旧静态页仍 200；工具栏按钮期望值改指 SPA 路由 | e2e-admin **49 项全 PASS**（在 `SpaSkin=EFBM` 下跑，主包 `/assets/index-qceIH4VA.js`）；单测 **590 通过 0 跳过** |
+| **P6.5 门禁** | `tools/e2e-admin.js` 新增 ⑦ SPA 层断言 11 项：菜单 url 与 `newWindow=false`、`/` 返回 `#app` 容器、`/assets/index-*.js` 可取、四页深链由 SPA 回退接住；工具栏按钮期望值改指 SPA 路由 | e2e-admin **49 项全 PASS**（在 `SpaSkin=EFBM` 下跑，主包 `/assets/index-qceIH4VA.js`）；单测 **590 通过 0 跳过** |
+| **P6.7 清理**（2026-12-06） | 删除走弯路留下的两代页面：`wwwroot/admin/*.html` 四份独立静态页 + `Areas/Efbm/Views/**` 四份 Razor 视图（865 行，`Index` 早已只做 302，零引用）；`e2e-admin` 的静态页壳断言改为「旧地址必须 404」 | e2e-admin **46 项全 PASS**（旧地址 4 条均 404）、单测 590、编译 0 警告 |
 
 **「系统管理 11 项 + 魔方管理 6 项要不要补页」——不需要了**（2026-12-06 实测）。这是 P6.1 自建壳时代的遗留问题：
 自建壳只有登录/菜单/列表三页，那 17 项点进去是空白。换成官方 `@newlifex/cube-vue` 基座后，元数据驱动页全部继承：
@@ -500,7 +501,9 @@ P2 是唯一可能拖长的阶段（853 行视图 + 17 个动作）。**已于 2
 
 **P5 已于 2026-12-06 完成**：回滚演练实跑证实「换包即可回滚」——旧版在新结构上零改动启动，两个库结构零差异，菜单零污染；灰度按只读 → 运维 → 全量三段推进，触发条件与三个坑写在 `Doc/灰度与回滚手册.md`。
 
-**P6 已于 2026-12-06 完成**：前端改为官方 `@newlifex/cube-vue` 基座（`src/EFBM.CubeSkin`），四个运维页迁入 SPA，`EFBM:SpaSkin=EFBM` 为默认；e2e-admin 扩到 49 项全 PASS；已发 `v1.0.2026.1206`。
+**P6 已于 2026-12-06 完成**：前端改为官方 `@newlifex/cube-vue` 基座（`src/EFBM.CubeSkin`），四个运维页迁入 SPA，`EFBM:SpaSkin=EFBM` 为默认；e2e-admin 扩到 46 项全 PASS；已发 `v1.0.2026.1206`。
+
+迁移后清理：早期两代过渡页面（`wwwroot/admin/*.html` 静态页、`Areas/Efbm/Views` Razor 视图）已于同日删除，本文 P2/P3 章节中关于静态页的描述均为当时方案，**不是现行实现**；现行页面一律在 `src/EFBM.CubeSkin/web/apps/efbm`。
 
 **至此迁移计划内的阶段（P0–P6）全部完成。** 剩余属运维与债务，不在本计划范围：
 生产库主键迁移执行、服务器实机按 `生产上线清单` 走一遍、XCode 分析器 **XC0001** 的 238 条压制（建议后续统一改 lambda 谓词后移除 `NoWarn`）。

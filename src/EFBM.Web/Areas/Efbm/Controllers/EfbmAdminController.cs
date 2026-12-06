@@ -25,10 +25,10 @@ public abstract class EfbmAdminController : Controller
     /// <summary>当前用户是否拥有本页的删除权限。</summary>
     protected Boolean CanDelete => HasPermission(PermissionFlags.Delete);
 
-    /// <summary>本页写权限探测：静态页启动时调用，决定是否渲染写控件。</summary>
+    /// <summary>本页写权限探测：SPA 页面挂载时调用，决定是否渲染写控件。</summary>
     /// <returns><c>{ code, message, data: { canWrite, canDelete, operatorName } }</c>。</returns>
     /// <remarks>
-    /// 为什么不让页面自己判断：静态页只有 <c>localStorage</c> 里的令牌，看不到菜单权限串；
+    /// 为什么不让页面自己判断：前端只有登录态里的用户信息，看不到菜单权限串；
     /// 而权限位与菜单的对应关系（<c>菜单ID#权限位</c>）只有服务端知道，硬编码菜单 ID 到页面里会在换库后失效。
     /// 服务端算一次、页面照着藏，是唯一不会漂移的做法。
     ///

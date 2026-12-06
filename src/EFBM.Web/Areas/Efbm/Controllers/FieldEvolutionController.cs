@@ -13,9 +13,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 补登<b>不会</b>自动建列，固化仍然要走「改 Model.xml → 重新生成 → 回溯回填」的正式流程（需求说明 §3.7），
 /// 页面上的「是否已固化」只是给人看的标记，不影响解析。
 ///
-/// WebAPI 版 Cube 没有 MVC 视图引擎，页面改为独立静态页（<c>wwwroot/Efbm/FieldEvolution</c>）：
+/// WebAPI 版 Cube 没有 MVC 视图引擎，页面是 SPA 内的 Vue 页面（<c>src/EFBM.CubeSkin/web/apps/efbm</c>）：
 /// <see cref="Scan"/> 提供一次扫描的全部数据，<see cref="Register"/> / <see cref="Backfill"/> / <see cref="Delete"/>
-/// 承载三个写动作。静态页与 SPA 共用 <c>localStorage</c> 里的 Bearer 令牌，不需要二次登录。
+/// 承载三个写动作。页面在 SPA 外壳内，共用同一份登录态，不需要二次登录。
 /// </remarks>
 [EfbmArea]
 [Menu(102, true, Icon = "fa-sitemap")]
@@ -35,19 +35,19 @@ public class FieldEvolutionController : EfbmAdminController
         _backfill = backfill ?? throw new ArgumentNullException(nameof(backfill));
     }
 
-    /// <summary>字段演进入口：跳到静态页。</summary>
+    /// <summary>字段演进入口：跳到 SPA 页面。</summary>
     /// <returns>重定向到 <c>/Efbm/FieldEvolution</c>。</returns>
-    /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
+    /// <remarks>保留旧菜单地址可用；页面由 SPA 前端渲染，与侧边栏菜单是同一个路由。</remarks>
     [EntityAuthorize(PermissionFlags.Detail)]
     public ActionResult Index() => Redirect("/Efbm/FieldEvolution");
 
-    /// <summary>扫描未登记字段并连同字典一起返回（供静态页渲染）。</summary>
+    /// <summary>扫描未登记字段并连同字典一起返回（供 SPA 页面渲染）。</summary>
     /// <param name="days">统计窗口天数，默认 7 天。</param>
     /// <param name="maxRows">扫描条数上限，默认 2000。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns><c>{ code, message, data }</c>，data 为一次完整快照。</returns>
     /// <remarks>
-    /// 字段名显式写成小写：静态页直接用 <c>data.unknown</c> 等属性访问，不依赖序列化命名策略，
+    /// 字段名显式写成小写：前端直接用 <c>data.unknown</c> 等属性访问，不依赖序列化命名策略，
     /// 避免 Cube 改 JsonOptions 后前端静默取到 undefined。
     /// 时间统一格式化成字符串再下发，前端不再做时区推算。
     /// </remarks>

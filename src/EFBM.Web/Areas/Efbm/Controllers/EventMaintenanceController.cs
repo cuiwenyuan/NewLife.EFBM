@@ -34,11 +34,11 @@ public class EventMaintenanceController : EfbmAdminController
         _export = export;
     }
 
-    /// <summary>维护页入口：跳到静态维护页。</summary>
+    /// <summary>维护页入口：跳到 SPA 维护页。</summary>
     /// <returns>重定向到 <c>/Efbm/EventMaintenance</c>。</returns>
     /// <remarks>
-    /// WebAPI 版的 Cube 没有 MVC 视图引擎，<c>View()</c> 不可用。维护页已改为独立静态页
-    /// （<c>wwwroot/Efbm/EventMaintenance</c>），这里只做跳转，保证旧菜单地址仍然可用。
+    /// WebAPI 版的 Cube 没有 MVC 视图引擎，<c>View()</c> 不可用。维护页是 SPA 内的 Vue 页面
+    /// （<c>src/EFBM.CubeSkin/web/apps/efbm</c>），这里只做跳转，保证旧菜单地址仍然可用。
     /// 页面内的 5 个动作仍走本控制器的 <c>/api/Efbm/EventMaintenance/*</c> 端点。
     /// </remarks>
     [EntityAuthorize(PermissionFlags.Detail)]

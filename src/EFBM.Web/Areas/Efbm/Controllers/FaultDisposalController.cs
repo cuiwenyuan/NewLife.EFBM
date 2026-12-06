@@ -16,9 +16,9 @@ namespace EFBM.Web.Areas.Efbm.Controllers;
 /// 权限仍然完全走魔方：打开页面要 <c>Detail</c>，关闭要 <c>Update</c>，删除按钮不提供。
 /// 关闭前要求请求头 <c>X-Confirm: Close</c>，并由服务端强制校验关闭原因必填。
 ///
-/// WebAPI 版的 Cube 没有 MVC 视图引擎，页面改为独立静态页
-/// （<c>wwwroot/Efbm/FaultDisposal</c>）。静态页通过 <see cref="QueryOpen"/> 拉列表、
-/// 通过 <see cref="Close"/> 关闭，共用 SPA 在 <c>localStorage</c> 里的 Bearer 令牌。
+/// WebAPI 版的 Cube 没有 MVC 视图引擎，页面是 SPA 内的 Vue 页面
+/// （<c>src/EFBM.CubeSkin/web/apps/efbm/src/views/Efbm/FaultDisposal</c>）。页面通过 <see cref="QueryOpen"/> 拉列表、
+/// 通过 <see cref="Close"/> 关闭，共用 SPA 的登录态。
 /// </remarks>
 [EfbmArea]
 [Menu(81, true, Icon = "fa-medkit")]
@@ -35,20 +35,20 @@ public class FaultDisposalController : EfbmAdminController
         _service = service ?? throw new ArgumentNullException(nameof(service));
     }
 
-    /// <summary>故障处置入口：跳到静态页。</summary>
+    /// <summary>故障处置入口：跳到 SPA 页面。</summary>
     /// <returns>重定向到 <c>/Efbm/FaultDisposal</c>。</returns>
-    /// <remarks>保留旧菜单地址可用；页面本身由静态文件中间件在认证之前提供。</remarks>
+    /// <remarks>保留旧菜单地址可用；页面由 SPA 前端渲染，与侧边栏菜单是同一个路由。</remarks>
     [EntityAuthorize(PermissionFlags.Detail)]
     public ActionResult Index() => Redirect("/Efbm/FaultDisposal");
 
-    /// <summary>拉取未关闭故障（供静态页分页展示）。</summary>
+    /// <summary>拉取未关闭故障（供 SPA 页面分页展示）。</summary>
     /// <param name="deviceId">设备编号过滤，可空。</param>
     /// <param name="page">页码，从 1 开始。</param>
     /// <param name="pageSize">每页条数，0 或空取默认 20。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns><c>{ code, message, data }</c>，data 为 <c>{ items, total, page, pageSize, totalPages }</c>。</returns>
     /// <remarks>
-    /// 字段名显式写成小写：静态页直接用 <c>data.items</c> 访问，不依赖序列化时的命名策略，
+    /// 字段名显式写成小写：前端直接用 <c>data.items</c> 访问，不依赖序列化时的命名策略，
     /// 避免 Cube 改 JsonOptions 后前端静默取到 undefined。
     /// 时间统一转本地时区字符串，与 MVC 版页面的显示口径一致。
     /// </remarks>

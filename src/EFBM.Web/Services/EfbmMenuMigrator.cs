@@ -79,11 +79,12 @@ public static class EfbmMenuMigrator
     /// <summary>把四个运维页菜单收回 SPA 路由。</summary>
     /// <returns>修正的菜单数。</returns>
     /// <remarks>
-    /// 这四页原先挂在 <c>wwwroot/admin/*.html</c> 静态页上（靠 <c>NewWindow=true</c> 绕开 SPA 路由）。
-    /// 现在它们的界面已迁进 SPA：<c>apps/efbm/src/views/Efbm/{Controller}/DefaultListPage.vue</c>
+    /// 这四页一度挂在 <c>wwwroot/admin/*.html</c> 静态页上（靠 <c>NewWindow=true</c> 绕开 SPA 路由），
+    /// 那批静态页已随 P6 完成迁移后删除。
+    /// 现在它们的界面在 SPA 内：<c>apps/efbm/src/views/Efbm/{Controller}/DefaultListPage.vue</c>
     /// 通过官方 Section 机制按路由路径覆盖默认列表页，因此菜单要回到 Cube 扫描出来的
     /// <c>/Efbm/{Controller}</c>，并把 <c>NewWindow</c> 复位。
-    /// 静态页保留（可直接访问，作为回退），本方法只负责菜单口径。
+    /// 老库里可能还留着指向静态页的 Url，本方法负责把它们拉回来。
     /// 幂等：Url 与 NewWindow 都已达目标值时不写库。
     /// </remarks>
     public static Int32 RestoreSpaMenus()

@@ -34,13 +34,13 @@ const ENTITIES = [
   ['ConsumerGroup', '消费组登记', false],
 ];
 
-// 4 个自建静态页：地址 / 标题 / 页面里必须出现的功能标记 / 数据端点
-// 静态页是原生 JS + localStorage 里的令牌，页面壳能打开不代表功能在，所以要连数据端点一起打。
-const STATIC_PAGES = [
-  ['/admin/maintenance.html', '数据维护', ['data-need'], '/api/Efbm/EventMaintenance/Capability'],
-  ['/admin/fault-disposal.html', '故障处置', ['QueryOpen'], '/api/Efbm/FaultDisposal/QueryOpen?page=1&pageSize=1'],
-  ['/admin/queue-monitor.html', '消费组监控', ['Snapshot'], '/api/Efbm/QueueMonitor/Snapshot'],
-  ['/admin/field-evolution.html', '字段演进', ['Scan'], '/api/Efbm/FieldEvolution/Scan?days=7&maxRows=50'],
+// 四个运维页的「首屏数据端点」：名称 / 地址 / 结构抽查标记
+// 页面壳已在 SPA 内（apps/efbm），SPA 页面挂载后第一件事就是打这些接口，
+// 接口挂掉时页面是一片空白而不是报错，所以必须连数据端点一起测。
+const OPS_ENDPOINTS = [
+  ['FaultDisposal', '/api/Efbm/FaultDisposal/QueryOpen?page=1&pageSize=1', 'QueryOpen'],
+  ['QueueMonitor', '/api/Efbm/QueueMonitor/Snapshot', 'Snapshot'],
+  ['FieldEvolution', '/api/Efbm/FieldEvolution/Scan?days=7&maxRows=50', 'Scan'],
 ];
 
 // 管理员视角的 Capability 期望值：QueueMonitor 是纯只读页（菜单里没有写权限位），canWrite 天然为 false；
@@ -74,7 +74,7 @@ async function call(path, { method = 'GET', token, headers = {}, body } = {}) {
   try {
     json = JSON.parse(text);
   } catch {
-    // 静态页是 HTML，解析失败属正常，由调用方看 text
+    // 返回 HTML（SPA 外壳 / 404 页）时解析失败属正常，由调用方看 text
   }
   return { status: res.status, json, text };
 }
@@ -116,11 +116,12 @@ async function login(username, password) {
   if (forged.status === 401) pass('伪造令牌被拒绝（401）');
   else fail(`伪造令牌返回 ${forged.status}（期望 401）`);
 
-  // 静态页是「壳公开、数据要令牌」的设计：壳匿名可开，接口没令牌拿不到数据。
-  const anonStatic = await call('/admin/maintenance.html');
-  if (anonStatic.status === 200 && anonStatic.text.includes('Capability'))
-    pass('静态页壳匿名可访问（页面自带登录态检查）');
-  else fail(`/admin/maintenance.html 返回 ${anonStatic.status}，页面内没有 Capability 检查`);
+  // 早期版本把四个运维页做成 wwwroot/admin/*.html 独立静态页，P6 已全部迁入 SPA 并删除。
+  // 这里守住「不再有独立页面」：旧地址删干净后只会落到 SPA 外壳或 404，绝不会再吐出一份自带 <title> 的 HTML。
+  const retiredStatic = await call('/admin/maintenance.html');
+  const stillStandalone = retiredStatic.status === 200 && !(retiredStatic.text || '').includes('<div id="app">');
+  if (stillStandalone) fail(`/admin/maintenance.html 仍返回独立页面（${retiredStatic.status}），旧静态页未删干净`);
+  else pass(`旧静态页地址已下线（${retiredStatic.status}，落到 SPA 外壳或 404）`);
 
   // ---------------------------------------------------------------- ② 登录
   const auth = await login(USER, PASS);
@@ -174,45 +175,32 @@ async function login(username, password) {
     else pass(`${name} meta ${cols.length} 列 / menuId ${setting.menuId} / 列表 ${page.totalCount} 条`);
   }
 
-  // ---------------------------------------------------------------- ④ 4 个自建静态页
-  for (const [url, title, markers, dataPath] of STATIC_PAGES) {
-    const pageRes = await call(url);
-    if (pageRes.status !== 200) {
-      fail(`${url} 返回 ${pageRes.status}（期望 200）`);
-      continue;
-    }
-    if (!pageRes.text.includes(`<title>${title}`)) {
-      fail(`${url} 标题里找不到「${title}」`);
-      continue;
-    }
-    const missing = markers.filter((m) => !pageRes.text.includes(m));
-    if (missing.length) {
-      fail(`${url} 页面里缺功能标记「${missing.join('/')}」`);
-      continue;
-    }
+  // ---------------------------------------------------------------- ④ 四个运维页的首屏数据端点
+  // 页面壳在 SPA 内，这里只验「页面挂载后必打的接口」；接口挂掉时 SPA 显示空白而不是报错，最难发现。
+  for (const [name, dataPath, tag] of OPS_ENDPOINTS) {
     const data = await call(dataPath, { token });
     if (!isOk(data)) {
-      fail(`${url} 的数据端点 ${dataPath} 返回 ${data.status} / ${(data.json || {}).message || data.text.slice(0, 80)}`);
+      fail(`${name} 的数据端点 ${dataPath} 返回 ${data.status} / ${(data.json || {}).message || data.text.slice(0, 80)}`);
       continue;
     }
     // 端点自身的关键字段：拿得到 data 不代表结构没变，三个页面的首屏字段各抽查一个。
     const dd = data.json.data || {};
     const shape = [];
-    if (dataPath.includes('QueryOpen')) {
+    if (tag === 'QueryOpen') {
       if (!Array.isArray(dd.items)) shape.push('items 不是数组');
       if (typeof dd.total !== 'number') shape.push('total 不是数字');
-    } else if (dataPath.includes('Snapshot')) {
+    } else if (tag === 'Snapshot') {
       if (typeof dd.sampledAt !== 'string') shape.push('缺 sampledAt');
       if (typeof dd.streamKey !== 'string') shape.push('缺 streamKey');
-    } else if (dataPath.includes('Scan')) {
+    } else if (tag === 'Scan') {
       if (typeof dd.scannedRows !== 'number') shape.push('缺 scannedRows');
       if (!Array.isArray(dd.known)) shape.push('known 不是数组');
     }
     if (shape.length) {
-      fail(`${url} 数据端点结构变了：${shape.join('；')}`);
+      fail(`${name} 数据端点结构变了：${shape.join('；')}`);
       continue;
     }
-    pass(`${url} 200，功能标记齐全，数据端点 code=0`);
+    pass(`${name} 首屏端点 code=0，字段结构正确`);
   }
 
   // Capability：SPA 页面靠它决定要不要渲染写控件
@@ -299,7 +287,7 @@ async function login(username, password) {
       if (replay.status === 403) pass('只读账号直接调 ReplaySelected 被拒绝（403）');
       else fail(`只读账号调 ReplaySelected 返回 ${replay.status}（期望 403）`);
 
-      // 静态页的写控件靠 Capability 隐藏，四个页面必须一致地给出 false
+      // 运维页的写控件靠 Capability 隐藏，四个页面必须一致地给出 false
       const wrongCaps = [];
       for (const page of Object.keys(CAPABILITY_ADMIN)) {
         const r = await call(`/api/Efbm/${page}/Capability`, { token: reader.token });
@@ -308,7 +296,7 @@ async function login(username, password) {
         if (d.operatorName !== READER) wrongCaps.push(`${page} 操作人=${d.operatorName}`);
       }
       if (wrongCaps.length) fail(`只读账号的 Capability 不对：${wrongCaps.join('；')}`);
-      else pass('只读账号在 4 个静态页上 canWrite/canDelete 全为 false（写控件会被整块隐藏）');
+      else pass('只读账号在 4 个运维页上 canWrite/canDelete 全为 false（写控件会被整块隐藏）');
     }
   }
 
@@ -318,7 +306,7 @@ async function login(username, password) {
   //   - 菜单必须指回 /Efbm/{Controller}，且 newWindow=false（true 会让浏览器另开窗口跳出 SPA 外壳）；
   //   - 深链（直接敲地址、刷新）必须由 SPA 回退接住，返回 200 + 挂载容器，而不是 404；
   //   - index.html 引用的 /assets/* 必须可取，否则页面白屏但 HTML 仍是 200（最容易漏判的一类故障）；
-  //   - 旧静态页保留为回退，仍须 200——迁到 SPA 不等于把退路删掉。
+  //   - 旧静态页已删除，旧地址必须落到 SPA 外壳或 404，不能再独立成页（防止清理只做了一半）。
   {
     const SPA_PAGES = [
       ['EventMaintenance', '/Efbm/EventMaintenance', '/admin/maintenance.html'],
@@ -348,7 +336,7 @@ async function login(username, password) {
     if (menuProblems.length) fail(`运维页菜单口径不对：${menuProblems.join('；')}`);
     else pass('四个运维页菜单均已指向 SPA 路由且 newWindow=false');
 
-    // 深链回退 + 旧静态页回退
+    // 深链回退 + 旧静态页已下线
     const shell = await call('/');
     const asset = /src="(\/assets\/[^"]+\.js)"/.exec(shell.text || '');
     if (shell.status === 200 && (shell.text || '').includes('<div id="app">'))
@@ -367,9 +355,11 @@ async function login(username, password) {
         pass(`${spaUrl} 深链由 SPA 回退接住（${controller}）`);
       else fail(`${spaUrl} 深链返回 ${deep.status}，未落到 SPA 外壳`);
 
+      // 旧静态页已删除：地址只剩「落到 SPA 外壳」或 404 两种归宿，再出现独立 HTML 就是没删干净。
       const old = await call(legacy);
-      if (old.status === 200) pass(`${legacy} 旧静态页仍可访问（回退保留）`);
-      else fail(`${legacy} 旧静态页返回 ${old.status}（回退被误删）`);
+      if (old.status === 404 || (old.text || '').includes('<div id="app">'))
+        pass(`${legacy} 旧静态页已下线（${old.status}）`);
+      else fail(`${legacy} 仍返回独立页面（${old.status}），旧静态页未删干净`);
     }
   }
 

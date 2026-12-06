@@ -25,10 +25,10 @@ public class FaultRecordController : ReadOnlyEntityController<FaultRecord>
     }
 
     /// <summary>打开故障处置页（只看未关闭故障，可填写原因手动关闭）。</summary>
-    /// <returns>跳转到静态处置页。</returns>
+    /// <returns>跳转到 SPA 处置页。</returns>
     /// <remarks>
     /// 关闭故障必须填写原因（写进审计），SPA 的工具栏按钮只能提交选中行 keys、
-    /// 没有输入框通道，因此退化成一个链接按钮，跳到独立静态页。
+    /// 没有输入框通道，因此退化成一个链接按钮，跳到 SPA 内的独立页面。
     /// </remarks>
     [HttpGet]
     [EntityAuthorize(PermissionFlags.Detail)]

@@ -5,7 +5,7 @@
  * `EfbmAdminController` 基类提供的自定义动作：`POST {prefix}/{Action}`，
  * 参数为 form-urlencoded，写操作用 `X-Confirm` 头二次确认。
  *
- * 与静态页保持完全一致的协议，只是从 DOM 换成 Vue 状态：
+ * 协议沿用早期静态页的约定（服务端没变），只是从 DOM 换成 Vue 状态：
  *   - 令牌取 localStorage（Cube.Vue 的 auth.tokenKey 默认 `token`，可被 __CUBE_CONFIG__ 覆盖）
  *   - 统一响应 `{ code, message, data }`，`code === 0` 为成功
  *   - 401 视为登录失效，403 是权限不足（不当成登录失效）
