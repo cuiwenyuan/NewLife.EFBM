@@ -1,25 +1,27 @@
 /**
- * EFBM 运维页请求层。
+ * EFBM 运维页请求层，建在官方 client 之上。
  *
- * 这四页（数据维护 / 故障处置 / 消费组监控 / 字段演进）不是实体页，走的是
- * `EfbmAdminController` 基类提供的自定义动作：`POST {prefix}/{Action}`，
- * 参数为 form-urlencoded，写操作用 `X-Confirm` 头二次确认。
+ * 复用框架的三件事（以前这里是自己重写的一份，会和框架分叉）：
+ *   - 地址：`resolveRequestUrl(config.request.baseUrl, path)` 统一补 `/api`，
+ *     并跟随 `request.baseUrl` 配置——站点部署到子路径（`/efbm/`）时不会全 404；
+ *   - 令牌：`getAccessToken()` 读 `config.auth.tokenKey`（默认 `token`），与 SPA 同一个源；
+ *   - 401：api-core 的 `onUnauthorized` 已清令牌并跳 `/login`（或 `/unauthorized`）并带 `redirect` 回跳，
+ *     页面这边只负责归类错误，不再自己写「请回到首页重新登录」然后干等。
  *
- * 协议沿用早期静态页的约定（服务端没变），只是从 DOM 换成 Vue 状态：
- *   - 令牌取 localStorage（Cube.Vue 的 auth.tokenKey 默认 `token`，可被 __CUBE_CONFIG__ 覆盖）
- *   - 统一响应 `{ code, message, data }`，`code === 0` 为成功
- *   - 401 视为登录失效，403 是权限不足（不当成登录失效）
+ * 保留本项目自己的两件事（后端动作的约定，不能跟框架的 JSON 默认走）：
+ *   - 写操作 `application/x-www-form-urlencoded` + `X-Confirm` 头；
+ *   - 下载端点按 blob 读，文件名取 `content-disposition`（令牌在头里，不能 window.open）。
+ *
+ * 响应统一 `{ code, message, data }`，`code === 0` 为成功。
  */
+import { client } from '@newlifex/cube-vue/core/utils/request';
+import { getAccessToken } from '@newlifex/cube-vue/core/utils/token';
+import { getConfig } from '@newlifex/cube-vue/core/configure';
+import { resolveRequestUrl } from '@newlifex/cube';
 
-/** 令牌键名，跟 SPA 保持一致 */
-function tokenKey(): string {
-  const cfg = (window as any).__CUBE_CONFIG__;
-  return cfg?.auth?.tokenKey || 'token';
-}
-
-/** 取当前登录令牌 */
+/** 取当前登录令牌（与 SPA 同一配置源） */
 export function getToken(): string {
-  return localStorage.getItem(tokenKey()) || '';
+  return getAccessToken() || '';
 }
 
 /** 统一响应体 */
@@ -45,51 +47,44 @@ export class ApiError extends Error {
   }
 }
 
-/** 拼接带令牌的请求头 */
-function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const tk = getToken();
-  return tk ? { Authorization: `Bearer ${tk}`, ...extra } : { ...extra };
+/**
+ * 拼出最终地址。
+ * 页面里仍写 `/api/Efbm/{Controller}/{Action}` 这种完整路径，交给框架按 baseUrl 归一，
+ * 既兼容「同域根路径」也兼容「子路径 + 反向代理」两种部署。
+ */
+function apiUrl(path: string): string {
+  return resolveRequestUrl(getConfig().request.baseUrl || '', path);
 }
 
-/** 解析响应为统一结构；非 2xx / 非 JSON 抛错 */
-async function parseResponse<T>(res: Response): Promise<ApiResult<T>> {
-  if (res.status === 401) throw new ApiError('unauthorized', '登录已失效，请重新登录后再操作。', 401);
-  if (res.status === 403) {
-    let message = '当前账号没有该操作的权限。';
-    try {
-      const j = await res.json();
-      if (j?.message) message = j.message;
-    } catch {
-      /* 403 也可能返回非 JSON，保留默认文案 */
-    }
-    throw new ApiError('forbidden', message, 403);
+/** 把 axios 错误归类成本项目页面认识的结构 */
+function toApiError(e: unknown): ApiError {
+  const err = e as { response?: { status?: number; data?: { message?: string } }; message?: string };
+  const status = err?.response?.status;
+  if (status === 401) return new ApiError('unauthorized', '登录已失效，已跳转登录页。', 401);
+  if (status === 403) {
+    const message = err?.response?.data?.message || '当前账号没有该操作的权限。';
+    return new ApiError('forbidden', message, 403);
   }
-
-  try {
-    return (await res.json()) as ApiResult<T>;
-  } catch {
-    throw new ApiError('non-json', `响应不是 JSON（HTTP ${res.status}）`, res.status);
-  }
+  if (!status) return new ApiError('network', `网络请求失败：${err?.message || e}`);
+  return new ApiError('non-json', err?.response?.data?.message || `请求失败（HTTP ${status}）`, status);
 }
 
 /** GET 请求（查询类动作） */
 export async function apiGet<T = any>(path: string): Promise<ApiResult<T>> {
   if (!getToken()) throw new ApiError('no-token', '未登录');
-
-  let res: Response;
   try {
-    res = await fetch(path, { headers: authHeaders() });
-  } catch (e: any) {
-    throw new ApiError('network', `网络请求失败：${e?.message || e}`);
+    const res = await client.request<ApiResult<T>>({ url: apiUrl(path), method: 'get' });
+    return res.data;
+  } catch (e) {
+    throw toApiError(e);
   }
-  return parseResponse<T>(res);
 }
 
 /**
  * POST 请求（写操作）。
  *
  * @param path    动作地址，如 `/api/Efbm/EventMaintenance/ReplayRange`
- * @param body    表单参数；值会被转成字符串，`undefined` 会被跳过
+ * @param body    表单参数；值会被转成字符串，`undefined`/`null` 会被跳过
  * @param confirm 需要二次确认时传动作名，写入 `X-Confirm` 头
  */
 export async function apiPost<T = any>(
@@ -108,47 +103,38 @@ export async function apiPost<T = any>(
   const headers: Record<string, string> = {
     'Content-Type': 'application/x-www-form-urlencoded',
     'X-Requested-With': 'XMLHttpRequest',
-    ...authHeaders(),
   };
   if (confirm) headers['X-Confirm'] = confirm;
 
-  let res: Response;
   try {
-    res = await fetch(path, { method: 'POST', headers, body: params });
-  } catch (e: any) {
-    throw new ApiError('network', `网络请求失败：${e?.message || e}`);
+    const res = await client.request<ApiResult<T>>({
+      url: apiUrl(path),
+      method: 'post',
+      data: params,
+      headers,
+    });
+    return res.data;
+  } catch (e) {
+    throw toApiError(e);
   }
-  return parseResponse<T>(res);
 }
 
 /** 下载端点（CSV）：令牌在请求头里，不能直接 window.open */
 export async function apiDownload(path: string): Promise<{ blob: Blob; fileName: string }> {
   if (!getToken()) throw new ApiError('no-token', '未登录');
 
-  let res: Response;
+  let res;
   try {
-    res = await fetch(path, { headers: authHeaders() });
-  } catch (e: any) {
-    throw new ApiError('network', `下载失败：${e?.message || e}`);
+    res = await client.get<Blob>(apiUrl(path), { responseType: 'blob' });
+  } catch (e) {
+    throw toApiError(e);
   }
 
-  if (res.status === 401) throw new ApiError('unauthorized', '登录已失效，请重新登录后再操作。', 401);
-  if (!res.ok) {
-    let text = '';
-    try {
-      text = (await res.text()).slice(0, 200);
-    } catch {
-      /* 忽略读取失败 */
-    }
-    throw new ApiError('non-json', `下载失败（HTTP ${res.status}）：${text}`, res.status);
-  }
-
-  const blob = await res.blob();
-  const dispo = res.headers.get('content-disposition') || '';
+  const dispo = String(res.headers?.['content-disposition'] || '');
   const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(dispo);
   const fileName = m ? decodeURIComponent(m[1]) : `download-${Date.now()}.csv`;
 
-  return { blob, fileName };
+  return { blob: res.data, fileName };
 }
 
 /** 触发浏览器下载一个 Blob */
