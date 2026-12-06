@@ -156,6 +156,12 @@
   const PREFIX = '/api/Efbm/QueueMonitor';
   const REFRESH_KEY = 'efbm.queueMonitor.autoRefresh';
 
+  interface Capability {
+    canWrite: boolean;
+    canDelete: boolean;
+    operatorName?: string;
+  }
+
   const loading = ref(false);
   const who = ref('读取登录态…');
   const autoRefresh = ref(localStorage.getItem(REFRESH_KEY) !== '0');
@@ -211,18 +217,29 @@
     connectedClients.value = d.connectedClients ?? null;
   }
 
+  /** 操作人名取后端 Capability（既有端点，和另外三页同源），不再写死「已登录」 */
+  async function loadCapability() {
+    try {
+      const json = await apiGet<Capability>(`${PREFIX}/Capability`);
+      const name = json.code === 0 ? String(json.data?.operatorName || '').trim() : '';
+      if (name) who.value = name;
+    } catch (e) {
+      // 401 由官方 client 跳转，refresh 里会标记未登录；这里不该盖掉网络错误提示
+      console.warn('读取操作人失败', e);
+    }
+  }
+
   async function refresh() {
     loading.value = true;
     try {
       const json = await apiGet<any>(`${PREFIX}/Snapshot`);
       if (!json || json.code !== 0 || !json.data) return;
       render(json.data);
-      if (who.value === '读取登录态…') who.value = '已登录';
     } catch (e) {
       const { kind, text } = describeError(e);
       if (kind === 'unauthorized') {
+        // 跳转由 client 负责。不要把 Redis 未启用的提示文案套到 401 上，那会误导排障
         who.value = '未登录';
-        error.value = '登录已失效，请回到后台首页重新登录后再打开本页。';
         connected.value = false;
       } else {
         // 一次网络抖动不该把监控页刷成空白，保留上一次数据
@@ -252,6 +269,7 @@
   watch(autoRefresh, (v) => localStorage.setItem(REFRESH_KEY, v ? '1' : '0'));
 
   onMounted(async () => {
+    await loadCapability();
     await refresh();
     startTimer();
   });

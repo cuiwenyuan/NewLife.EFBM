@@ -8,7 +8,8 @@ export const config: EnvConfig = {
     // title 留空时使用当前语言的品牌兜底文案（topBar.brandFallback），不要写死中文
     // EFBM：站点名由后端 Menu/Parameter 设置下发（顶栏已显示「EFBM 上报 API 与管理后台」），此处只放图标与版权
     footer: '电动折盒机上报平台 © 2026',
-    logo: '/favicon.ico',
+    // 跟随 Vite base，子路径部署时不会指到站点根
+    logo: `${import.meta.env.BASE_URL}favicon.ico`,
   },
   ui: {
     theme: {

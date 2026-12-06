@@ -69,12 +69,12 @@
         </el-table-column>
         <el-table-column label="样例设备" width="130">
           <template #default="{ row }">
-            <a
+            <router-link
               v-if="row.sampleEventId > 0"
-              :href="`/Efbm/DeviceEventRaw/Detail/${row.sampleEventId}`"
+              :to="`/Efbm/DeviceEventRaw/Detail/${row.sampleEventId}`"
               target="_blank"
               rel="noopener"
-            >{{ row.sampleDeviceId }}</a>
+            >{{ row.sampleDeviceId }}</router-link>
             <span v-else>{{ row.sampleDeviceId }}</span>
           </template>
         </el-table-column>
@@ -287,11 +287,8 @@
 
   function handle(e: unknown) {
     const { kind, text } = describeError(e);
-    if (kind === 'unauthorized') {
-      who.value = '未登录';
-      setResult(false, '登录已失效，请回到后台首页重新登录后再操作。');
-      return;
-    }
+    // 401 由官方 client 清令牌并跳转，文案直接用 describeError 的那句
+    if (kind === 'unauthorized') who.value = '未登录';
     setResult(false, text);
   }
 
@@ -302,7 +299,11 @@
       const cap = json.data || {};
       canWrite.value = !!cap.canWrite;
       canDelete.value = !!cap.canDelete;
-      who.value = canWrite.value ? '已登录' : '已登录（只读）';
+      // 取自后端审计用的操作人名，别再显示无信息的「已登录」
+      const name = String(cap.operatorName || '').trim();
+      who.value = name
+        ? `${name}${canWrite.value ? '' : '（只读）'}`
+        : canWrite.value ? '已登录' : '已登录（只读）';
 
       const missing: string[] = [];
       if (!canWrite.value) missing.push('修改');
@@ -317,7 +318,11 @@
     }
   }
 
-  async function doScan() {
+  /**
+   * 扫描窗口。announce=false 时只刷新数据、不覆盖执行结果面板——
+   * 登记/删除/回填成功后会再扫一次，不能让「扫描完成」冲掉动作本身的提示。
+   */
+  async function doScan(announce = true) {
     scanning.value = true;
     try {
       const json = await apiGet<any>(
@@ -328,7 +333,8 @@
       data.value = json.data || {};
       scanForm.days = data.value.days || scanForm.days;
       scanForm.maxRows = data.value.maxRows || scanForm.maxRows;
-      setResult(true, `扫描完成：未登记 ${unknown.value.length} 项，已登记 ${knownRows.value.length} 项。`);
+      if (announce)
+        setResult(true, `扫描完成：未登记 ${unknown.value.length} 项，已登记 ${knownRows.value.length} 项。`);
     } catch (e) {
       handle(e);
     } finally {
@@ -383,7 +389,7 @@
       setResult(r.ok, r.text);
       if (r.ok) {
         resetForm();
-        await doScan();
+        await doScan(false); // 保留「已登记」提示
       }
     } catch (e) {
       handle(e);
@@ -406,7 +412,7 @@
       setResult(r.ok, r.text);
       if (r.ok) {
         del.visible = false;
-        await doScan();
+        await doScan(false); // 保留「已删除」提示
       }
     } catch (e) {
       handle(e);
@@ -447,7 +453,8 @@
         'Backfill',
       );
       const r = describeResult(json);
-      setResult(r.ok, json.message + (json.data
+      // r.text 已带 message/成功失败兜底，直接拼 json.message 在缺 message 时会显示 undefined
+      setResult(r.ok, r.text + (json.data
         ? `\n字段：${(json.data.fields || []).join('、') || '—'}` +
           `\n扫描 ${json.data.scanned} 条，${json.data.dryRun ? '将回填 ' : '回填 '}${json.data.updated} 条` +
           (json.data.failed ? `，失败 ${json.data.failed} 条` : '') +
@@ -455,7 +462,7 @@
         : ''));
       if (r.ok) {
         backfillConfirm.value = false;
-        if (!backfill.dryRun) await doScan();
+        if (!backfill.dryRun) await doScan(false); // 保留回填结果提示
       }
     } catch (e) {
       handle(e);
@@ -466,7 +473,8 @@
 
   onMounted(async () => {
     await loadCapability();
-    await doScan();
+    // 首屏只加载数据，不把结果面板写成「扫描完成」——和另外三页的「尚未执行」保持一致
+    await doScan(false);
   });
 </script>
 

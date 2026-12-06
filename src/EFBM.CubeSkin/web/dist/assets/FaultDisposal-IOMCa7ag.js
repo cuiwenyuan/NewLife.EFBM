@@ -1,1 +1,0 @@
-import e from"./DefaultListPage-CNnH3yt_.js";import{d as o,o as t,c as r}from"./index-CwCB0_6c.js";/* empty css                *//* empty css                     *//* empty css                 */import"./admin-2Ln5B1J6.js";const d=o({name:"EfbmCustomPageIndex",__name:"index",setup(m){return(a,n)=>(t(),r(e))}});export{d as default};

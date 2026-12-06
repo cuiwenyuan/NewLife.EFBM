@@ -238,8 +238,9 @@
   }
 
   function handle(e: unknown) {
-    const { kind, text } = describeError(e);
-    setResult(false, kind === 'unauthorized' ? '登录已失效，请回到后台首页重新登录后再操作。' : text);
+    // 401 由官方 client 清令牌并跳转，文案直接用 describeError 的那句，不再让用户「回首页重新登录」
+    const { text } = describeError(e);
+    setResult(false, text);
   }
 
   function formatTime(v?: string) {
