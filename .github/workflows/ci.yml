@@ -46,6 +46,9 @@ jobs:
           dotnet-version: '10.0.x'
           dotnet-quality: 'ga'
 
+      - name: 校验官方前端基座未漂移
+        run: bash tools/check-skin-base.sh
+
       - name: 全量测试（含 MySQL / Redis 集成）
         env:
           EFBM_TEST_MYSQL_ADMIN: 'Server=127.0.0.1;Port=3306;Database=mysql;Uid=root;Pwd=;Provider=MySql'

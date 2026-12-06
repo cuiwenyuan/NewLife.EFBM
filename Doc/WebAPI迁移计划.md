@@ -507,3 +507,14 @@ P2 是唯一可能拖长的阶段（853 行视图 + 17 个动作）。**已于 2
 
 **至此迁移计划内的阶段（P0–P6）全部完成。** 剩余属运维与债务，不在本计划范围：
 生产库主键迁移执行、服务器实机按 `生产上线清单` 走一遍、XCode 分析器 **XC0001** 的 238 条压制（建议后续统一改 lambda 谓词后移除 `NoWarn`）。
+
+### 后续增补：前端基座来源绑定（2026-12-06）
+
+P6 把官方 `NewLife.Cube.Vue/web/`（486 文件）+ `packages/cube/`（55 文件）vendored 进 `src/EFBM.CubeSkin`，但没记录上游 commit，存在「NuGet 升级而前端基座停在旧版」的静默分叉风险——与历史上 Cube 落后 XCode 一个版本同类，且单测与 e2e-admin 都不覆盖渲染层。已补：
+
+- `src/EFBM.CubeSkin/UPSTREAM.md`：记录上游仓库 / commit `79f852ba` / 拉取日期 / 对应 NuGet 版本 / 5 个定制文件 / 升级步骤
+- `src/EFBM.CubeSkin/upstream-manifest.json`：541 个官方文件的路径 + 上游 blob SHA（基线核对时 536 个一致、5 个为已知定制）
+- `tools/check-skin-base.sh`：纯本地哈希校验，CI `test` job 在单测前跑
+- `tools/update-skin-base.sh`：按 commit/tag 拉上游并只覆盖官方文件，保留 `apps/efbm` 与 5 个定制；`--dry-run` 先看差异
+
+**升级铁律**：NewLife 全家桶（含 `NewLife.Cube.Vue`）同批升降时，前端基座必须同步检查；只升 NuGet 不升基座会导致 meta / 渲染协议错配，现场才暴露。区分仓库：`NewLifeX/NewLife.CubeVue` 是上一代 Vue2 皮肤（2025 停更），本项目用的是主仓库 `NewLife.Cube/NewLife.Cube.Vue/web/`。
