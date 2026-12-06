@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyTitle>EFBM 自建前端皮肤</AssemblyTitle>
-    <Description>魔方 ICubeSkin 实现：为 EFBM 管理后台提供自建 Vue 前端，替换官方 Vue 皮肤</Description>
+    <AssemblyTitle>EFBM 前端皮肤</AssemblyTitle>
+    <Description>魔方 ICubeSkin 实现：基于官方 @newlifex/cube-vue 模板（vendored）构建的 EFBM 管理后台前端</Description>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
   </PropertyGroup>

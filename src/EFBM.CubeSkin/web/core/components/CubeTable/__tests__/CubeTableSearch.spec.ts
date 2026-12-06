@@ -1,0 +1,264 @@
+/**
+ * `CubeTableSearch` 组件渲染测试
+ *
+ * 结构对齐 MES ListPage 的一体式搜索区：常驻每行三列的栅格，收起态第一行 =
+ * 关键字 + 第一个条件 + 「查询、重置、更多/收起」，展开把其余条件铺进后续行，
+ * 而动作格（钉在第一行最右列）不随条件流到尾部。
+ * 断言点：展开入口的有无、条件按元数据出控件、范围类拆两格、内联字典出下拉、
+ * 动作格查/重置打到引擎、插槽整块接管。
+ *
+ * 运行：pnpm test:unit core/components/CubeTable/__tests__/CubeTableSearch.spec.ts
+ */
+import './domShims';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h, nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import ElementPlus from 'element-plus';
+import CubeTableSearch from '../CubeTableSearch.vue';
+import { clearFieldRenderers, registerFieldRenderer } from '../../../engine/fieldRenderers';
+import { FIELDS, makeFakeCtx } from './fakeCtx';
+import { testI18n } from '../../../__tests__/helpers/i18n';
+import type { FieldMeta } from '../../../types/field';
+
+/**
+ * LovSelect 会在挂载时拉值集元数据（lov-api → 真实网络）。
+ * 单测里把 lovStore 整个桩掉：本组件测的是「哪种字段出哪种控件」，不是值集取数。
+ */
+const lovStubs = vi.hoisted(() => ({
+  getMeta: vi.fn(async (_code: string) => ({ type: 'ENUM', options: [] })),
+  getCachedMeta: vi.fn((_code: string) => null),
+  getListData: vi.fn(async (_code: string) => ({ data: [], total: 0 })),
+  getColumnLabel: vi.fn((_c: string, v: string) => v),
+  resolveColumnLabels: vi.fn(async (_c: string, v: string) => v),
+  getSelectedLabel: vi.fn(async (_c: string, v: string) => v),
+  resolveSelectedLabel: vi.fn(async (_c: string, v: string) => v),
+  registerRows: vi.fn(),
+  registerSelectedRow: vi.fn(),
+  invalidateLov: vi.fn(),
+}));
+
+vi.mock('../../LovSelect/lovStore', () => ({
+  getMeta: (...a: unknown[]) => lovStubs.getMeta(...(a as [string])),
+  getCachedMeta: (...a: unknown[]) => lovStubs.getCachedMeta(...(a as [string])),
+  getListData: (...a: unknown[]) => lovStubs.getListData(...(a as [string])),
+  getColumnLabel: (...a: unknown[]) => lovStubs.getColumnLabel(...(a as [string, string])),
+  resolveColumnLabels: (...a: unknown[]) => lovStubs.resolveColumnLabels(...(a as [string, string])),
+  getSelectedLabel: (...a: unknown[]) => lovStubs.getSelectedLabel(...(a as [string, string])),
+  resolveSelectedLabel: (...a: unknown[]) => lovStubs.resolveSelectedLabel(...(a as [string, string])),
+  registerRows: (...a: unknown[]) => lovStubs.registerRows(...(a as [])),
+  registerSelectedRow: (...a: unknown[]) => lovStubs.registerSelectedRow(...(a as [])),
+  invalidateLov: (...a: unknown[]) => lovStubs.invalidateLov(...(a as [])),
+}));
+
+async function mountSearch(
+  searchFields: FieldMeta[],
+  patch: Partial<ReturnType<typeof makeFakeCtx>> = {},
+  slots: Record<string, string> = {},
+  keyword = '',
+) {
+  const ctx = { ...makeFakeCtx({ searchFields, keyword }), ...patch };
+  const wrapper = mount(CubeTableSearch, {
+    props: { ctx },
+    global: { plugins: [ElementPlus, testI18n] },
+    slots,
+  });
+  await nextTick();
+  return { wrapper, ctx };
+}
+
+/** 六个纯文本条件，用来验证展开前后看到几条 */
+const MANY: FieldMeta[] = Array.from({ length: 6 }, (_v, i): FieldMeta => ({
+  name: `F${i}`,
+  displayName: `条件${i}`,
+  typeName: 'String',
+}));
+
+/** 展开条件内联行（只用到 find/trigger，结构类型即可，避免绑死 VTU 的包装类型） */
+async function expand(wrapper: { find: (selector: string) => { trigger: (event: string) => Promise<void> } }) {
+  await wrapper.find('.cts-toggle').trigger('click');
+  await nextTick();
+}
+
+describe('CubeTableSearch 字段级渲染器', () => {
+  afterEach(() => clearFieldRenderers());
+
+  it('应该用已注册的 view 组件替换搜索控件并回写模型', async () => {
+    const Picker = defineComponent({
+      props: { value: { type: null, default: null } },
+      emits: ['update:value'],
+      setup(props, { emit }) {
+        return () =>
+          h('input', {
+            class: 'custom-search',
+            value: String(props.value ?? ''),
+            onInput: (e: Event) => emit('update:value', (e.target as HTMLInputElement).value),
+          });
+      },
+    });
+    registerFieldRenderer('searchPicker', { component: Picker });
+
+    const field: FieldMeta = {
+      name: 'Org',
+      displayName: '组织',
+      typeName: 'String',
+      view: 'searchPicker',
+    };
+    const { wrapper, ctx } = await mountSearch([field]);
+    const input = wrapper.find('.custom-search');
+    expect(input.exists()).toBe(true);
+
+    await input.setValue('abc');
+    expect(ctx.searchModel.Org).toBe('abc');
+  });
+});
+
+describe('CubeTableSearch 一体式结构', () => {
+  it('应该收起态第一行只出 关键字+首个条件+动作格 当有多条件未展开时', async () => {
+    const { wrapper } = await mountSearch(MANY);
+    expect(wrapper.find('.cts-grid').exists()).toBe(true);
+    expect(wrapper.findAll('.cts-item')).toHaveLength(1);
+    expect(wrapper.text()).toContain('条件0');
+    expect(wrapper.text()).not.toContain('条件1');
+    expect(wrapper.find('.cts-toggle').text()).toContain('更多');
+    // 动作格常驻三钮：查询 / 重置 / 更多
+    expect(wrapper.findAll('.cts-actions button')).toHaveLength(3);
+  });
+
+  it('应该把全部条件铺进栅格并切成「收起」文案 当点了展开按钮时', async () => {
+    const { wrapper } = await mountSearch(MANY);
+    await expand(wrapper);
+    // 条件不再进独立面板，而是排进 .cts-grid 的格子里
+    expect(wrapper.find('.cts-panel').exists()).toBe(false);
+    expect(wrapper.findAll('.cts-grid .cts-item')).toHaveLength(6);
+    expect(wrapper.text()).toContain('条件0');
+    expect(wrapper.text()).toContain('条件5');
+    expect(wrapper.find('.cts-toggle').text()).toContain('收起');
+  });
+
+  it('应该栅格格序为 关键字 → 动作格(查询+重置+更多) → 条件 当收起与展开时', async () => {
+    const { wrapper } = await mountSearch(MANY);
+    for (const _round of [0, 1]) {
+      const cells = wrapper.find('.cts-grid').element.children;
+      expect(cells[0]!.classList.contains('cts-input')).toBe(true);
+      // 动作格 DOM 紧随关键字：配合 CSS 钉格（第一行第三列），展开后不随条件流到尾行
+      const end = cells[1]!;
+      expect(end.classList.contains('cts-cell--end')).toBe(true);
+      expect(end.children[0]!.classList.contains('cts-actions')).toBe(true);
+      expect(end.querySelector('.cts-toggle')).not.toBeNull();
+      expect(cells[2]!.classList.contains('cts-item')).toBe(true);
+      await expand(wrapper);
+    }
+  });
+
+  it('应该不给展开按钮也不出面板 当元数据没有搜索条件时', async () => {
+    const { wrapper } = await mountSearch([]);
+    expect(wrapper.find('.cts-toggle').exists()).toBe(false);
+    expect(wrapper.find('.cts-panel').exists()).toBe(false);
+    expect(wrapper.findAll('.cts-item')).toHaveLength(0);
+  });
+
+  it('应该用页面的占位文案 当业务页覆盖 placeholder 时', async () => {
+    const ctx = makeFakeCtx({ searchFields: [] });
+    const wrapper = mount(CubeTableSearch, {
+      props: { ctx, placeholder: '输入名称搜索' },
+      global: { plugins: [ElementPlus, testI18n] },
+    });
+    await nextTick();
+    expect(wrapper.find('input').attributes('placeholder')).toBe('输入名称搜索');
+  });
+
+  it('应该给展开入口 当业务页自带条件面板但没有元数据条件时', async () => {
+    const { wrapper } = await mountSearch([], {}, { advanced: '<div class="mine">自定义</div>' });
+    expect(wrapper.find('.cts-toggle').exists()).toBe(true);
+    await expand(wrapper);
+    expect(wrapper.find('.mine').exists()).toBe(true);
+  });
+
+  it('应该整块接管搜索栏 当使用 #bar 插槽时', async () => {
+    const { wrapper } = await mountSearch(MANY, {}, { bar: '<div class="mybar">自定义搜索栏</div>' });
+    expect(wrapper.find('.mybar').exists()).toBe(true);
+    expect(wrapper.find('input').exists()).toBe(false);
+  });
+});
+
+describe('CubeTableSearch 条件渲染', () => {
+  it('应该给关键字框并回车即查 当组件挂载时', async () => {
+    const { wrapper, ctx } = await mountSearch([]);
+    const search = vi.fn(async () => undefined);
+    ctx.search = search;
+    const keyword = wrapper.find('input');
+    await keyword.setValue('泵');
+    await keyword.trigger('keyup.enter');
+    expect(search).toHaveBeenCalled();
+  });
+
+  it('应该按字段出控件形态 当条件类型不同', async () => {
+    const { wrapper } = await mountSearch([FIELDS.name, FIELDS.count, FIELDS.enable, FIELDS.time]);
+    await expand(wrapper);
+    expect(wrapper.text()).toContain('名称');
+    expect(wrapper.text()).toContain('启用');
+    expect(wrapper.findAll('.el-input-number')).toHaveLength(2);
+    expect(wrapper.findAll('.el-date-editor')).toHaveLength(1);
+    // 布尔条件是一个「全部/是/否」下拉，日期条件是日期区间控件
+    expect(wrapper.findAll('.el-select')).toHaveLength(1);
+  });
+
+  it('应该用 min/max 两格表现数值区间 当条件是数值范围时', async () => {
+    const { wrapper } = await mountSearch([FIELDS.count]);
+    await expand(wrapper);
+    // 占位文案在 input 的属性上，不是文本节点
+    const placeholders = wrapper.findAll('input').map((i) => i.attributes('placeholder') ?? '');
+    expect(placeholders).toEqual(expect.arrayContaining(['最小', '最大']));
+    expect(wrapper.findAll('.el-input-number')).toHaveLength(2);
+  });
+
+  it('应该把内联字典渲染成下拉选项 当条件带 dataSource 时', async () => {
+    const { wrapper } = await mountSearch([FIELDS.dict]);
+    await expand(wrapper);
+    await wrapper.find('.el-select').trigger('click');
+    await nextTick();
+    const options = document.body.querySelectorAll('.el-select-dropdown__item');
+    expect(Array.from(options).map((o) => o.textContent?.trim())).toEqual(
+      expect.arrayContaining(['小时', '班次']),
+    );
+  });
+
+  it('应该给是/否三档 当条件是布尔时', async () => {
+    const { wrapper } = await mountSearch([FIELDS.enable]);
+    await expand(wrapper);
+    await wrapper.find('.el-select').trigger('click');
+    await nextTick();
+    const options = Array.from(document.body.querySelectorAll('.el-select-dropdown__item')).map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual(expect.arrayContaining(['All', 'Yes', 'No']));
+  });
+
+  it('应该把值集条件交给 LovSelect 当条件带 lovCode 时', async () => {
+    const { wrapper } = await mountSearch([FIELDS.kind]);
+    await expand(wrapper);
+    expect(wrapper.findComponent({ name: 'LovSelect' }).exists()).toBe(true);
+  });
+});
+
+describe('CubeTableSearch 动作', () => {
+  it('应该把搜索与重置打到引擎 当点击动作格两个按钮时', async () => {
+    const search = vi.fn(async () => undefined);
+    const resetSearch = vi.fn(async () => undefined);
+    const { wrapper } = await mountSearch([FIELDS.name], { search, resetSearch });
+    await expand(wrapper);
+    const buttons = wrapper.findAll('.cts-actions button');
+    await buttons.find((b) => b.text().includes('查询'))!.trigger('click');
+    await buttons.find((b) => b.text().includes('重置'))!.trigger('click');
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(resetSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('应该清空关键字即查 当触发关键字框的 clear 时', async () => {
+    const search = vi.fn(async () => undefined);
+    const { wrapper } = await mountSearch([], { search }, {}, '泵');
+    wrapper.findComponent({ name: 'ElInput' }).vm.$emit('clear');
+    await nextTick();
+    expect(search).toHaveBeenCalled();
+  });
+});

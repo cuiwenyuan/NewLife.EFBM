@@ -1,0 +1,1 @@
+import o from"./SettingsPage-D6FRGwXf.js";import{d as t,o as e,c as r}from"./index-0kiKCH63.js";import"./CubeTable-B3QP7Mkx.js";/* empty css                    */import"./SettingsTabs-COHFo6ef.js";import"./SettingsForm-Mfkg-R8p.js";const d=t({__name:"index",setup(p){return(m,n)=>(e(),r(o))}});export{d as default};

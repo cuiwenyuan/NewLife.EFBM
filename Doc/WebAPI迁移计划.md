@@ -351,27 +351,46 @@ internal sealed class MuiSkin : ICubeSkin            // 官方 MUI 皮肤，1190
 | 四个运维页 | 数据维护 / 故障处置 / 消费组监控 / 字段演进 | 现有静态页改写成前端路由即可，逻辑与接口都现成 |
 | 权限呈现 | 按 `meta.toolbar` 的权限与 `Capability` 隐藏按钮 | 与现在静态页同一套判定 |
 
-两条可选路线：
+路线修正（2026-12-06，用户指出并核实）：
 
-- **丙-A（Vue 自建）**：Vue3 + Vite + Element Plus，与官方 Vue 皮肤同栈、视觉一致。缺点：官方 Vue 皮肤只发 NuGet，
-  仓库里没有它的源码（`NewLife.Cube.Angular/web`、`NewLife.Cube.MUI/web` 才是开源的），等于从零写。
-- **丙-B（复用官方开源皮肤）**：以 `NewLife.Cube.MUI/web`（React + Material UI，`Layout.tsx` / `DynamicPage.tsx` /
-  `FieldInput.tsx` / `api/index.ts` 加起来十来个文件，已包含登录、动态页、布局）为基线，加四个路由。
-  代价是技术栈变 React、视觉与魔方 Vue 皮肤不同；收益是通用实体页几乎不用自己写。
+> ⚠️ **此前「官方 Vue 皮肤只有 NuGet、仓库里没有源码」的判断是错的。** 源码完整公开在
+> `NewLifeX/NewLife.Cube` → `NewLife.Cube.Vue/web`（`core/` 引擎 302 文件 2.56 MB、`apps/` 子应用壳、
+> `configs/`、`docs/`、`e2e/`、`ct/`），加 `NewLife.Cube.Vue/skills/` 下 10 个官方 AI 流程
+> （`cube-init` / `cube-add-app` / `cube-add-page` / `cube-page-override` / `cube-layout` / `cube-lov` / `modal-organize` …）。
+> 错因是只看了本地 NuGet 缓存：包内只有 `lib/*/NewLife.Cube.Vue.dll`，前端 dist 以
+> `NewLife.Cube.Vue.wwwroot` 嵌在 DLL 里，**包内无源码≠项目无源码**。
 
-建议分期：**P6.1 脚手架**（类库 + 前端工程 + 嵌入式产物 + 皮肤切换，即本次验证过的东西）→ **P6.2 登录与布局** →
-**P6.3 通用实体页** → **P6.4 四页迁移** → **P6.5 门禁**（`e2e-admin` 增加 SPA 路由与按钮渲染断言）→ **P6.6 发版**。
+所以 丙 的正确做法既不是「从零写」（丙-A），也不是「换 React 用官方 MUI」（丙-B），而是：
+
+- **丙-C（采用）**：把官方 `web/` + `packages/cube`（`@newlifex/cube`）作为 vendored 基座纳入 `src/EFBM.CubeSkin`，
+  用 pnpm workspace 串起来，构建产物嵌入本项目的 `EFBM.CubeSkin.dll`。EFBM 的定制只写在
+  `apps/` 与 Section 覆盖里，**不碰 core 源码**。
+  - 收益：登录、布局、菜单树、meta 驱动的列表/搜索/表单/详情、LOV 值集、通知中心、多语言、主题、微前端全部继承，不用自己实现；
+  - 升级：替换 `core/` 目录 + `pnpm update` 即可，diff 清晰；
+  - 代价：需要 Node + pnpm 才能改前端（但 `dist` 入库，`dotnet build` 与现场部署仍不依赖 node）。
+  - 约束：`@newlifex/cube-vue` **未发布到 npm**（registry 404），只能以源码 + workspace 别名引用。
+
+分期：**P6.1 基座切换**（已落地，见下）→ **P6.2 品牌与菜单**（站点名、图标、语言默认值）→
+**P6.3 四运维页处理**（菜单 `NewWindow` 直开静态页，已落地）→ **P6.4 四页迁入 SPA**（可选）→
+**P6.5 门禁**（`e2e-admin` 补 SPA 路由与按钮渲染断言）→ **P6.6 发版**。
 P6 完成前后，线上始终可用 P2 交付的静态页形态，不存在「前端没写完就不能上」的窗口。
 
-#### P6.1 已落地（2026-12-05）
+#### P6.1 已落地（2026-12-05，2026-12-06 按丙-C 重做基座）
 
 | 项 | 内容 |
 | --- | --- |
-| 皮肤包 | `src/EFBM.CubeSkin`（类库，引用 `NewLife.Cube`）：`EfbmSkin : ICubeSkin` + `UseEfbmSkin()` |
-| 前端工程 | `src/EFBM.CubeSkin/web`（Vue 3 + Vite + Element Plus），产物 `web/dist` **入库**，`dotnet build` 不依赖 node |
-| 接入 | `EFBM:SpaSkin=EFBM` 时 `UseEfbmSkin`，留空时继续用官方 Vue 皮肤；配置化是为了可随时对照 / 回滚 |
-| 已实现页面 | 登录（`/login`）、概览（`/`）、实体列表（`/Efbm/:entity`，meta 驱动列 + 分页）、未实现页兜底 |
-| 实测 | `/`、`/login`、`/Efbm/Device` 均渲染自建前端；`/assets/*` 全部 200；`/admin/*.html` 仍 200；浏览器登录 → 菜单 14 项（含「待迁移」置灰项）→ 设备台账列表与分页正常 |
+| 皮肤包 | `src/EFBM.CubeSkin`（类库，引用 `NewLife.Cube`）：`EfbmSkin : ICubeSkin` + `UseEfbmSkin()`；嵌入前缀 `EFBM.CubeSkin.wwwroot` |
+| 前端工程 | `src/EFBM.CubeSkin/` 为 pnpm workspace：`web/`（官方 `NewLife.Cube.Vue/web` 的 vendored 副本，486 文件）+ `packages/cube/`（`@newlifex/cube`，55 文件）；产物 `web/dist` **入库**，`dotnet build` 不依赖 node |
+| 构建 | `pnpm install` → `pnpm --filter ./web build`；vite `outDir` 改为 `dist`、`sourcemap: false`（原为 `../wwwroot` + `true`） |
+| 接入 | `EFBM:SpaSkin=EFBM` 时 `UseEfbmSkin`，留空时用官方 `NewLife.Cube.Vue`；配置化是为了可随时对照 / 回滚 |
+| 实测（2026-12-06） | `/` 渲染官方模板工作台（问候卡 / 用户与在线统计 / 性能监控 / 系统信息）；`/login` 正常；`/Efbm/Device` 出「设备台账」完整列表（关键字 + 启用筛选、新增、高级/图表、编辑/删除、开关、分页 共 2 条 20条/页）；`/assets/index-0kiKCH63.js`、`index-CRsmjvnW.css` 均 200；`/admin/*.html` 仍 200 |
+| 皮肤体积 | `EFBM.CubeSkin.dll` 7.1 MB（dist 204 文件 7.6 MB 嵌入） |
+
+**四个运维页在 SPA 内的打开方式**（2026-12-06）：官方菜单解析优先级是 `NewWindow > 站外地址 > 前端路由`
+（`core/utils/menuTab.ts` 的 `resolveMenuTarget`），而 catch-all `/:pathMatch(.*)*` 会把 `/admin/*.html`
+交给 `DefaultEntity` 渲染成空白。因此 `EfbmMenuMigrator.FixStaticPageMenus()` 在改 Url 的同时置 `NewWindow=true`，
+菜单点击由 `window.open` 直开静态页——这正是官方注释里「非实体控制器的自定义页」的承载方式。启动日志：
+`静态页菜单已修正：4 项`，菜单树 `newWindow` 全为 `true`。
 
 **嵌入资源命名的两个坑**（`CubeEmbeddedFileProvider` 的隐性约定，官方文档没写，是从官方皮肤包里反推的）：
 

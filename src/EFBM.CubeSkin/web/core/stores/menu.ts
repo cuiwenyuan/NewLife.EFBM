@@ -1,0 +1,257 @@
+import { defineStore } from 'pinia';
+import { getConfig } from '@newlifex/cube-vue/core/configure';
+import { getDataByKey } from '../utils/common';
+import { normalizeMenuUrl } from '../utils/url';
+import { type AxiosRequestConfig } from 'axios';
+import request from '../utils/request';
+
+export interface FlatMenuItem {
+  id: string;
+  name: string;
+  path: string;
+  title?: string;
+  icon?: string;
+  sort?: number;
+  parentId?: string | null;
+  visible?: boolean;
+  /** 新窗口打开（Menu.NewWindow）。为真时 SPA 不做前端路由，直接打开服务端页面 */
+  newWindow?: boolean;
+  active?: boolean;
+  /** 拼音全拼。后端按库中源文显示名计算，用于菜单搜索 */
+  pinYin?: string;
+  /** 拼音首字母。后端按库中源文显示名计算，用于菜单搜索 */
+  initials?: string;
+}
+
+export interface TreeMenuItem {
+  id: string;
+  name: string;
+  path: string;
+  title?: string;
+  icon?: string;
+  sort?: number;
+  parentId?: string | null;
+  parentMenu?: TreeMenuItem;
+  children?: TreeMenuItem[];
+  visible?: boolean;
+  /** 新窗口打开（Menu.NewWindow）。为真时 SPA 不做前端路由，直接打开服务端页面 */
+  newWindow?: boolean;
+  active?: boolean;
+  /** 拼音全拼。后端按库中源文显示名计算，用于菜单搜索 */
+  pinYin?: string;
+  /** 拼音首字母。后端按库中源文显示名计算，用于菜单搜索 */
+  initials?: string;
+}
+
+/** 平铺菜单转换成树形菜单 */
+export function convertFlatMenuToTreeMenu(flatMenu: FlatMenuItem[]): TreeMenuItem[] {
+  const menuMap: { [id: string]: TreeMenuItem; } = {};
+
+  // Create a map of menu items using their IDs as keys
+  flatMenu.forEach((item) => {
+    menuMap[item.id] = item;
+  });
+
+  const treeMenu: TreeMenuItem[] = [];
+
+  // Iterate over the flat menu items and build the tree menu
+  flatMenu.forEach((item) => {
+    const menuItem = menuMap[item.id];
+
+    if (item.parentId) {
+      const parentItem = menuMap[item.parentId];
+      if (parentItem) {
+        parentItem.children = parentItem.children || [];
+        parentItem.children.push(menuItem);
+        menuItem.parentMenu = parentItem;
+      }
+    } else {
+      treeMenu.push(menuItem);
+    }
+  });
+
+  return treeMenu;
+}
+
+/** 树形菜单转换成平铺菜单 */
+export function convertTreeMenuToFlatMenu(
+  treeMenuList: TreeMenuItem[],
+  parentMenu?: TreeMenuItem,
+): FlatMenuItem[] {
+  const flatMenu: FlatMenuItem[] = [];
+
+  const flatten = (menuList: TreeMenuItem[], parentMenu2?: TreeMenuItem) => {
+    menuList.forEach((item) => {
+      item.parentMenu = parentMenu2;
+      flatMenu.push(item);
+      if (item.children) {
+        flatten(item.children, item);
+      }
+    });
+  };
+
+  flatten(treeMenuList, parentMenu);
+
+  return flatMenu;
+}
+
+/** 将菜单数据按照配置的字段名称进行转换，支持平铺数据和树形数据 */
+const covertMenu = (list: Record<string, unknown>[]): TreeMenuItem[] => {
+  const menuConfig = getConfig().menu;
+
+  const convertItem = (item: Record<string, unknown>): TreeMenuItem | null => {
+    // 隐藏菜单（visible=false）照常保留：它仍需要注册路由（隐藏页可被链接/其它页面跳转打开），
+    // 导航渲染处按 visible 过滤；菜单搜索包含隐藏菜单（设置页等隐藏页可被搜到并直达）。
+    // 后端 BuildMenuTree 同样保留隐藏菜单下发。
+    const children = item[menuConfig.childrenField] as Record<string, unknown>[] | undefined;
+    return {
+      id: item[menuConfig.idField] as string,
+      parentId: item[menuConfig.parentField] as string | null,
+      name: item[menuConfig.nameField] as string,
+      path: item[menuConfig.pathField] as string,
+      title: item[menuConfig.titleField] as string,
+      icon: item[menuConfig.iconField] as string,
+      sort: item[menuConfig.sortField] as number,
+      visible: item[menuConfig.visibleField as string] as boolean | undefined,
+      // 新窗口由 /Cube/MenuTree 固定下发（MenuItem.NewWindow），不参与可配置字段映射
+      newWindow: item['newWindow'] === true,
+      // 拼音字段由 Cube 菜单树固定下发（/Cube/MenuTree），不参与可配置字段映射
+      pinYin: item['pinYin'] as string,
+      initials: item['initials'] as string,
+      children: children ? covertMenu(children).filter(Boolean) as TreeMenuItem[] : undefined,
+    };
+  };
+
+  return list.map(convertItem).filter(Boolean) as TreeMenuItem[];
+};
+
+const state: {
+  /** 平铺菜单  */
+  flatMenus: Array<FlatMenuItem> | undefined;
+  /** 树形菜单 */
+  treeMenus: Array<TreeMenuItem> | undefined;
+  activeMenu: TreeMenuItem | undefined;
+  loading: boolean;
+  /** 菜单路由是否已注册 */
+  routesRegistered: boolean;
+} = {
+  flatMenus: undefined,
+  treeMenus: undefined,
+  activeMenu: undefined,
+  loading: false,
+  routesRegistered: false,
+};
+
+const getTopLevelMenu = (menu: TreeMenuItem) => {
+  if (menu.parentMenu) {
+    return getTopLevelMenu(menu.parentMenu);
+  }
+  return menu;
+};
+
+export const useMenuStore = defineStore('menu', {
+  state: () => state,
+  getters: {
+    hasMenus: (state) =>
+      state.flatMenus &&
+      state.treeMenus &&
+      state.flatMenus.length > 0 &&
+      state.treeMenus.length > 0,
+    topLevelActiveMenu: (state) => {
+      return state.activeMenu && getTopLevelMenu(state.activeMenu);
+    },
+  },
+  actions: {
+    setFlatMenus(data: Array<FlatMenuItem>) {
+      this.flatMenus = data;
+      this.treeMenus = convertFlatMenuToTreeMenu(data);
+    },
+    setTreeMenus(data: Array<TreeMenuItem>) {
+      this.treeMenus = data;
+      this.flatMenus = convertTreeMenuToFlatMenu(data);
+    },
+    setActiveMenu(menu: TreeMenuItem) {
+      this.activeMenu = menu;
+    },
+    setActiveMenuByPath(path: string) {
+      // 高亮匹配须与路由命名风格一致：flatMenus 存的是后端原始 URL（PascalCase），
+      // 而传入 path 是按配置风格归一化后的当前路由路径。pascal 下两边同值恰好相等；
+      // kebab 等风格下若直接精确比较会失配、导致左侧高亮丢失，故先按同一风格归一化再比。
+      const { router: { routeNamingStyle } } = getConfig();
+      const activeMenu = this.flatMenus?.find((item) => normalizeMenuUrl(item.path, routeNamingStyle) === path);
+      this.setActiveMenu(activeMenu as TreeMenuItem);
+    },
+    /** 标记路由已注册 */
+    markRoutesRegistered() {
+      this.routesRegistered = true;
+    },
+    /** 重置路由注册状态（用于重新登录时） */
+    resetRoutesRegistered() {
+      this.routesRegistered = false;
+    },
+    async fetchMenuAsync() {
+      if (this.loading) return;
+      this.loading = true;
+      // 如果没有菜单信息，则获取菜单信息
+      if (!this.hasMenus) {
+        try {
+          const config = getConfig();
+          const menuConfig = config.menu;
+          const getMenuAxiosConfig = menuConfig.getMenuAxiosConfig;
+
+          // 处理不同类型的 getMenuAxiosConfig
+          const processMenuRequestAsync = async (requestConfig: AxiosRequestConfig) => {
+            try {
+              const res = await request(requestConfig);
+              if (!res) {
+                throw new Error('Failed to get menu data');
+              }
+
+              const data = getDataByKey(res as never, menuConfig.dataKey);
+
+              if (!data) {
+                throw new Error('Failed to get menu data');
+              }
+
+              if (menuConfig.isMenuTree) {
+                const convertedData = covertMenu(data as Record<string, unknown>[]);
+                this.setTreeMenus(convertedData);
+              } else {
+                const convertedData = covertMenu(data as Record<string, unknown>[]);
+                // 转换树形菜单为平铺菜单
+                this.setFlatMenus(convertTreeMenuToFlatMenu(convertedData));
+              }
+              this.setActiveMenuByPath(window.location.pathname);
+            } catch (error) {
+              console.error('Failed to get menus:', error);
+              throw error;
+            }
+          };
+
+          // 根据类型执行不同操作
+          if (typeof getMenuAxiosConfig === 'function') {
+            const configResult = getMenuAxiosConfig();
+            if (configResult instanceof Promise) {
+              // 处理返回 Promise 类型的配置
+              await processMenuRequestAsync(await configResult);
+            } else {
+              await processMenuRequestAsync(configResult);
+            }
+          } else {
+            // 处理直接配置对象
+            await processMenuRequestAsync(getMenuAxiosConfig);
+          }
+        } catch (error) {
+          console.error('Failed to load menu configuration:', error);
+        } finally {
+          // 增加延时，避免下面的赋值触发更新再次请求
+          setTimeout(() => {
+            this.loading = false;
+          }, 1000);
+        }
+      } else {
+        this.loading = false;
+      }
+    },
+  },
+});

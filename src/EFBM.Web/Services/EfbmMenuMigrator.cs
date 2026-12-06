@@ -82,7 +82,9 @@ public static class EfbmMenuMigrator
     /// Cube 扫描控制器时按约定生成 <c>/Efbm/{Controller}</c> 的 Url，而 WebAPI 版的 SPA 会接管这个路径，
     /// 交给客户端路由处理——这些页面已经不是 SPA 里的实体页，落在那里只会显示空白。
     /// 这里在扫描之后把它们改到 <c>wwwroot/admin/</c> 下的静态页。
-    /// 幂等：Url 已是目标值时不写库；每次启动都跑，避免 Cube 升级后重新生成又被覆盖。
+    /// 同时置 <c>NewWindow=true</c>：SPA 的菜单解析优先级是「NewWindow &gt; 站外地址 &gt; 前端路由」，
+    /// 只有 NewWindow 能让菜单绕过 vue-router 直开服务端页面（官方注释即以此方式承载非实体控制器的自定义页）。
+    /// 幂等：Url 与 NewWindow 都已达目标值时不写库；每次启动都跑，避免 Cube 升级后重新生成又被覆盖。
     /// </remarks>
     public static Int32 FixStaticPageMenus()
     {
@@ -98,10 +100,19 @@ public static class EfbmMenuMigrator
         foreach (var menu in Menu.FindAll())
         {
             if (menu.FullName == null || !targets.TryGetValue(menu.FullName, out var url)) continue;
-            if (String.Equals(menu.Url, url, StringComparison.OrdinalIgnoreCase)) continue;
 
-            menu.Url = url;
-            count += menu.Update();
+            var changed = false;
+            if (!String.Equals(menu.Url, url, StringComparison.OrdinalIgnoreCase))
+            {
+                menu.Url = url;
+                changed = true;
+            }
+            if (!menu.NewWindow)
+            {
+                menu.NewWindow = true;
+                changed = true;
+            }
+            if (changed) count += menu.Update();
         }
 
         if (count > 0) XTrace.WriteLine("静态页菜单已修正：{0} 项", count);

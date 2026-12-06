@@ -1,0 +1,15 @@
+{
+  "name": "efbm-cubeskin",
+  "private": true,
+  "version": "1.0.0",
+  "description": "EFBM 前端皮肤：基于 @newlifex/cube-vue 官方模板（vendored）构建，产物 web/dist 嵌入 EFBM.CubeSkin.dll",
+  "scripts": {
+    "dev": "pnpm --filter ./web dev",
+    "build:packages": "pnpm --filter @newlifex/cube build",
+    "build": "pnpm --filter @newlifex/cube build && pnpm --filter ./web build"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=9"
+  }
+}
