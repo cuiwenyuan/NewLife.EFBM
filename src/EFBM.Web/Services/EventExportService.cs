@@ -176,7 +176,9 @@ public sealed class EventExportService
         var dir = options?.ExportDirectory;
         if (String.IsNullOrWhiteSpace(dir)) dir = "logs/export";
 
-        return Path.IsPathRooted(dir) ? dir : Path.Combine(AppContext.BaseDirectory, dir);
+        // GetFullPath 以应用域基目录为基准解析相对路径，绝对路径原样返回；
+        // 跨平台分隔符与 .. 折叠由官方 PathHelper 处理，避免手写 Path.Combine 在 IIS / Linux 出现差异。
+        return PathHelper.GetFullPath(dir);
     }
 
     /// <summary>按接收时间范围导出原始报文为 CSV。</summary>

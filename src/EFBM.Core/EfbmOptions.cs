@@ -107,6 +107,14 @@ public class EfbmOptions
     /// <summary>后台导出目录。相对路径以应用基目录（DLL 所在目录）为基准，不是进程工作目录。</summary>
     public String ExportDirectory { get; set; } = "logs/export";
 
+    /// <summary>站点挂载路径（IIS 虚拟目录 / Nginx 子路径），如 <c>/efbm</c>；空表示部署在域名根。</summary>
+    /// <remarks>
+    /// 只影响后台 SPA：服务端用 <c>UsePathBase</c> 剥离前缀，皮肤在 index.html 注入
+    /// <c>window._CUBE_CONFIG_.request.baseUrl</c>，让静态资源与 API 请求都带上前缀。
+    /// 设备上报端点 <c>/api/events</c> 不受影响——设备直连根路径，不经过后台虚拟目录。
+    /// </remarks>
+    public String PathBase { get; set; } = "";
+
     /// <summary>导出凭证有效期（分钟）：超时后清理操作会被拒绝，必须重新导出（FR-15「先导出再删」）。</summary>
     public Int32 ExportTicketMinutes { get; set; } = 30;
 

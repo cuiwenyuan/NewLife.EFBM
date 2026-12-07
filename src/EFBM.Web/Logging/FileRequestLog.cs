@@ -54,9 +54,9 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         if (String.IsNullOrWhiteSpace(rootPath)) throw new ArgumentNullException(nameof(rootPath));
 
-        Directory = Path.IsPathRooted(_options.Directory)
-            ? _options.Directory
-            : Path.GetFullPath(Path.Combine(rootPath, _options.Directory));
+        // 用官方 PathHelper 合并：绝对路径原样返回，相对路径按当前系统分隔符拼到基准目录，
+        // Windows / Linux 的路径差异由它统一处理，不再自己拼 Path.Combine + GetFullPath。
+        Directory = PathHelper.CombinePath(rootPath, _options.Directory);
         _maxBytes = Math.Max(1, _options.MaxFileMB) * 1024L * 1024L;
 
         if (!_options.Enabled) return;

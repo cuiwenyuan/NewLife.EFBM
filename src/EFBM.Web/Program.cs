@@ -77,6 +77,16 @@ if (efbm.IsInternet() && efbm.ExposureAllowlistEnabled)
     XTrace.WriteLine("外网暴露面白名单已启用：{0}", String.Join(" / ", EFBM.Web.Security.ExposureAllowlistMiddleware.Describe()));
 }
 
+// 虚拟目录（IIS 子应用 / Nginx 子路径）：必须排在静态文件与路由之前，把 /efbm 前缀从
+// Request.Path 剥离到 PathBase，后面静态文件与 API 路由才能按根路径匹配。皮肤首页注入由
+// UseEfbmCube 设置 EfbmSkinService.PathBase 完成，两端配套，缺一个都会白屏或接口 404。
+if (!String.IsNullOrWhiteSpace(efbm.PathBase))
+{
+    var normalized = "/" + efbm.PathBase.Trim().Trim('/');
+    app.UsePathBase(normalized);
+    XTrace.WriteLine("后台站点挂载路径：{0}（静态资源与接口已注入前缀）", normalized);
+}
+
 app.UseStaticFiles();
 
 // 显式三段：路由 → 认证 → 授权，必须早于 UseCube 注册。

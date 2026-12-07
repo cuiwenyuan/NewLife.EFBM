@@ -1,10 +1,16 @@
 #!/bin/bash
-# EFBM 发布打包脚本 —— 每次发版生成三种发布物 + start.sh + SHA256
+# EFBM 发布打包脚本 —— 每次发版生成两种 Linux 服务端包 + Windows 调试客户端 + start.sh + SHA256
 # 版本号遵循 NewLife 规则：主.次.年.MDD（如 1.0.2026.1113 = 2026年11月13日，MDD 月不补零）
 # 用法：./tools/release.sh [版本号]（缺省 = csproj 的 主.次 + 当天 年.MDD 自动生成）
+#
+# ⚠️ 本脚本发布的服务端包【只针对 Linux】，文件名带 linux64 标识，不可直接部署到 Windows IIS。
+#    Windows 服务端请在 Windows 机器上用 dotnet publish 自行生成（见《部署文档.md》§5.2），
+#    管理员按现场 IIS 站点结构决定是否放虚拟目录，配置 EFBM:PathBase 即可。
+#    同名 win-x64.zip 是 WinForms 调试客户端，不是服务端，不要拿来部署后台。
+#
 # 产物（publish/ 下）：
-#   efbm-<版本>-linux64.tar.gz                  自包含版：服务器无需安装 .NET 运行时（推荐，宝塔首选）
-#   efbm-<版本>-linux64-fdd.tar.gz              框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时
+#   efbm-<版本>-linux64.tar.gz                  自包含版：Linux 服务器无需安装 .NET 运行时（推荐，宝塔首选）
+#   efbm-<版本>-linux64-fdd.tar.gz              Linux 框架依赖版：需服务器已装 ASP.NET Core 10.x 运行时
 #   efbm-device-api-tester-<版本>-win-x64.zip   Windows WinForms 折盒机接口调试客户端（替代 Postman）
 set -euo pipefail
 cd "$(dirname "$0")/.."

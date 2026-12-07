@@ -1,5 +1,7 @@
+using EFBM.Core;
 using EFBM.CubeSkin;
 using NewLife.Cube;
+using NewLife.Log;
 
 namespace EFBM.Web.Hosting;
 
@@ -54,6 +56,13 @@ public static class EfbmHosting
     /// </remarks>
     public static WebApplication UseEfbmCube(this WebApplication app)
     {
+        // 虚拟目录（IIS 子应用 / Nginx 子路径）：UsePathBase 已在 Program.cs 的 UseStaticFiles 之前注册，
+        // 这里只负责把归一化后的前缀交给皮肤，让它在首页注入 baseUrl——两端配套，缺一个都会白屏或接口 404。
+        // 必须在 UseCube 之前设置：魔方注册皮肤时会创建并缓存 provider。
+        var pathBase = app.Configuration[$"{EfbmOptions.SectionName}:{nameof(EfbmOptions.PathBase)}"];
+        if (!String.IsNullOrWhiteSpace(pathBase))
+            EfbmSkinService.PathBase = "/" + pathBase.Trim().Trim('/');
+
         app.UseCube(app.Environment);
 
         // 前端皮肤：留空 = 官方 Vue 皮肤；设为 EFBM = 本项目自建前端（见 src/EFBM.CubeSkin）。

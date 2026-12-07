@@ -77,18 +77,20 @@ jobs:
           cat > release-notes.md <<'EOF'
           ## 下载包说明
 
-          | 包 | 适用场景 |
-          |---|---|
-          | `efbm-版本-linux64.tar.gz` | **自包含版（推荐，宝塔首选）**：服务器无需安装 .NET 运行时 |
-          | `efbm-版本-linux64-fdd.tar.gz` | 框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时 |
-          | `efbm-device-api-tester-版本-win-x64.zip` | Windows 折盒机接口调试客户端：替代 Postman，调用设备 §4~§8 入站接口，解压即用 |
+          ⚠️ **服务端包仅适用于 Linux**（文件名含 `linux64`）。Windows IIS 不提供预编译服务端包，请在 Windows 机器上按《部署文档.md》§5 用 `dotnet publish` 自行生成；`win-x64.zip` 只是设备接口调试客户端，不是服务端。
+
+          | 包 | 平台 | 适用场景 |
+          |---|---|---|
+          | `efbm-版本-linux64.tar.gz` | Linux | **自包含版（推荐，宝塔首选）**：服务器无需安装 .NET 运行时 |
+          | `efbm-版本-linux64-fdd.tar.gz` | Linux | 框架依赖版：包体小，需服务器已装 ASP.NET Core 10.x 运行时 |
+          | `efbm-device-api-tester-版本-win-x64.zip` | Windows | 折盒机接口调试客户端：替代 Postman，调用设备 §4~§8 入站接口，解压即用（**非服务端**） |
 
           ## 部署要点
 
-          - 包内文件在**根目录**（无外层文件夹），解压到站点目录即可
-          - 统一入口 `bash start.sh`，宝塔「.Net项目」模块启动命令填它（见《部署文档.md》§4）
+          - **Linux（宝塔 / systemd / Nginx）**：包内文件在**根目录**（无外层文件夹），解压到站点目录即可；统一入口 `bash start.sh`（《部署文档.md》§4）
+          - **Windows IIS**：在 Windows 上 `dotnet publish -c Release -o .\publish\efbm`，部署为**站点根**；若挂在虚拟目录（如 `/efbm/`），在 `appsettings.Production.json` 设 `EFBM:PathBase` 为 `/efbm`，静态资源与接口会自动带前缀（《部署文档.md》§5）
           - **配置只改一个文件**：`appsettings.Production.json`（连接串 / Redis / 鉴权 / 日志目录）
-          - 不需要配环境变量，宝塔「.Net 项目」面板没有这一栏；改完在面板点「重启」
+          - Linux 不需要配环境变量，宝塔「.Net 项目」面板也没有这一栏；改完在面板点「重启」
           - 服务器没装 MySQL 也能先跑通：把两个连接串换成该文件里注释掉的 SQLite 两行
 
           ## 校验和（SHA256）
