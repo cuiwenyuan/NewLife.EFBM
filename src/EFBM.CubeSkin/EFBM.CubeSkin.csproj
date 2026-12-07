@@ -18,10 +18,11 @@
          LogicalName 前缀必须与 EfbmSkin.CreateFileProvider 里的常量一致。
          命名规则必须与官方皮肤一致：目录分隔符用「点」而不是「斜杠」——
          官方 NewLife.Cube.Vue.dll 里就是 NewLife.Cube.Vue.wwwroot.assets.xxx.js，
-         因为 CubeEmbeddedFileProvider 按点号拼资源名，写成斜杠会导致 /assets/* 全部 404
-         （Windows 上 %(RecursiveDir) 还带反斜杠，两个坑叠在一起，index.html 能出而资源全挂）。 -->
+         因为 CubeEmbeddedFileProvider 会把请求路径的 / 转成点号再查资源名。
+         ⚠️ %(RecursiveDir) 在 Windows 是反斜杠、Linux 是正斜杠，两个都必须替换：
+         只替换反斜杠时 CI（Ubuntu）打出的包里资源名带 /，index.html 能出但 /assets/* 全 404 白屏。 -->
     <EmbeddedResource Include="web\dist\**\*">
-      <LogicalName>EFBM.CubeSkin.wwwroot.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.'))%(Filename)%(Extension)</LogicalName>
+      <LogicalName>EFBM.CubeSkin.wwwroot.$([System.String]::Copy('%(RecursiveDir)').Replace('\','.').Replace('/','.'))%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 
