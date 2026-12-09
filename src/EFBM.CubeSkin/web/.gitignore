@@ -18,6 +18,10 @@ coverage
 /test-results/
 # Playwright 组件测试截图基线（首次自动生成，应提交；运行期 diff 产物不提交）
 *-snapshots/
+
+# EFBM：web/.env 是官方 Vite 基座的公开配置（端口/路径，无密钥），被根 .gitignore 的
+# .env 规则误伤。上游基线清单记录了它，若不放行入库，CI 干净检出时会因文件缺失而红。
+!.env
 /playwright/.auth/
 
 # 类人点击验证截图（瞬态产物，固定输出到 ct/verify-shots/，不提交）
