@@ -210,4 +210,115 @@ public sealed class PersistPipelineTests
         Assert.Equal(EfbmDefaults.ParseVersion, raw.ParseVersion);
         Assert.Contains("newField", raw.RawJson);          // 原文全量
     }
+
+    [Fact(DisplayName = "消费_逐件完成带boxType_写入固化列且不再算未知字段")]
+    public async Task OrderCompleted_BoxType_IsPersistedToSolidifiedColumn()
+    {
+        var ts = "2026-11-12T13:10:00+08:00";
+        await Consume(EventNames.OrderCompleted, ts,
+            "\"orderId\":\"WO-006\",\"boxId\":\"BOX-9\",\"planQty\":100,\"completedQty\":7,\"boxType\":\"A7\"");
+
+        var raw = DeviceEventRaw.FindAll(DeviceEventRaw._.EventTimeRaw == ts).Single();
+        Assert.Equal("A7", raw.BoxType);
+        Assert.DoesNotContain("boxType", raw.UnknownFields);
+        Assert.DoesNotContain(ParseWarnings.UnknownField, raw.ParseWarning);
+    }
+
+    /// <summary>构造一条解析后的信封，供直接驱动 handler 的用例使用。</summary>
+    private static EventEnvelope Envelope(String eventName, String deviceId, String timestamp, String dataJson = null)
+    {
+        var message = PersistServiceFactory.Message(eventName, deviceId, timestamp, dataJson);
+        Assert.True(EventEnvelopeParser.TryParse(message.RawJson,
+            new ParseContext { MessageId = message.MessageId, ReceivedAt = message.ReceivedAt, SourceIp = message.SourceIp },
+            out var envelope, out var error), error);
+        return envelope;
+    }
+
+    [Fact(DisplayName = "消费_故障清除重投_不会误关下一条未清除故障")]
+    public async Task FaultCleared_Redelivery_DoesNotCloseNextOpenFault()
+    {
+        var device = "FBOX-CLR-" + Guid.NewGuid().ToString("N")[..6];
+        var occurred = new FaultOccurredHandler();
+        var cleared = new FaultClearedHandler();
+
+        await occurred.HandleAsync(Envelope(EventNames.FaultOccurred, device, "2026-12-01T10:00:00Z", "\"message\":\"卡纸\""));
+        await occurred.HandleAsync(Envelope(EventNames.FaultOccurred, device, "2026-12-01T11:00:00Z", "\"message\":\"缺料\""));
+
+        // 11:05 清除：关闭最近一条（11:00 缺料）
+        var firstClear = Envelope(EventNames.FaultCleared, device, "2026-12-01T11:05:00Z");
+        await cleared.HandleAsync(firstClear);
+
+        // 同一 EventKey 的清除事件再次执行（PEL 恢复重投场景）：不能再把 10:00 的卡纸也关掉
+        await cleared.HandleAsync(firstClear);
+
+        var open = FaultRecord.FindAll(FaultRecord._.DeviceId == device & FaultRecord._.Status == 0).ToList();
+        var stillOpen = Assert.Single(open);
+        Assert.Equal("卡纸", stillOpen.Message);
+        Assert.Single(FaultRecord.FindAll(FaultRecord._.DeviceId == device & FaultRecord._.Status == 1));
+
+        // 之后新的清除事件才关闭剩余故障
+        await cleared.HandleAsync(Envelope(EventNames.FaultCleared, device, "2026-12-01T11:10:00Z"));
+        Assert.Empty(FaultRecord.FindAll(FaultRecord._.DeviceId == device & FaultRecord._.Status == 0));
+    }
+
+    [Fact(DisplayName = "消费_故障清除乱序到达_只关闭不晚于清除时间的故障")]
+    public async Task FaultCleared_OutOfOrder_OnlyClosesEarlierFault()
+    {
+        var device = "FBOX-ORD-" + Guid.NewGuid().ToString("N")[..6];
+        var occurred = new FaultOccurredHandler();
+        var cleared = new FaultClearedHandler();
+
+        await occurred.HandleAsync(Envelope(EventNames.FaultOccurred, device, "2026-12-01T10:00:00Z", "\"message\":\"卡纸\""));
+        await occurred.HandleAsync(Envelope(EventNames.FaultOccurred, device, "2026-12-01T11:00:00Z", "\"message\":\"急停\""));
+
+        // 清除时间 10:30：只能关闭 10:00 的卡纸，11:00 的急停发生在清除之后，必须保持未清除
+        await cleared.HandleAsync(Envelope(EventNames.FaultCleared, device, "2026-12-01T10:30:00Z"));
+
+        var closed = FaultRecord.FindAll(FaultRecord._.DeviceId == device & FaultRecord._.Status == 1).Single();
+        Assert.Equal("卡纸", closed.Message);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc), closed.ClearedAt);
+
+        var open = FaultRecord.FindAll(FaultRecord._.DeviceId == device & FaultRecord._.Status == 0).Single();
+        Assert.Equal("急停", open.Message);
+    }
+
+    [Fact(DisplayName = "消费_设备最新上报时间_乱序不回退且较新事件才推进")]
+    public async Task DeviceAutoRegister_LastReportTime_NeverRegresses()
+    {
+        var device = "FBOX-LRT-" + Guid.NewGuid().ToString("N")[..6];
+        await Consume(EventNames.DeviceStatusChanged, "2026-11-21T12:00:00+08:00", "\"status\":\"IDLE\"", deviceId: device);
+
+        // 迟到的旧事件（11:00）不能把最后上报时间往回调
+        await Consume(EventNames.DeviceStatusChanged, "2026-11-21T11:00:00+08:00", "\"status\":\"IDLE\"", deviceId: device);
+        var afterOld = Device.FindAll(Device._.DeviceId == device).Single();
+        Assert.Equal(new DateTime(2026, 11, 21, 4, 0, 0), afterOld.LastReportTime);
+
+        // 更新的事件（13:00）正常推进
+        await Consume(EventNames.DeviceStatusChanged, "2026-11-21T13:00:00+08:00", "\"status\":\"IDLE\"", deviceId: device);
+        var afterNew = Device.FindAll(Device._.DeviceId == device).Single();
+        Assert.Equal(new DateTime(2026, 11, 21, 5, 0, 0), afterNew.LastReportTime);
+    }
+
+    [Fact(DisplayName = "消费_同一消息重复入死信_唯一键幂等只留一条且不抛错")]
+    public async Task DeadLetterStore_SameMessageId_IsIdempotent()
+    {
+        var store = new DeadLetterStore();
+        var messageId = "dl-" + Guid.NewGuid().ToString("N");
+        var record = new DeadLetterRecord
+        {
+            MessageId = messageId,
+            StreamId = "9-0",
+            EventKey = Guid.NewGuid().ToString("N"),
+            RawJson = "{}",
+            RetryCount = 3,
+            LastError = "boom",
+        };
+
+        // 死信写入成功但 Ack 前进程崩溃时会再次超限重投：重复保存必须视为已保存，不能抛错卡住消费
+        await store.SaveAsync(record);
+        await store.SaveAsync(record);
+
+        var single = Assert.Single(DeadLetter.FindAll(DeadLetter._.MessageId == messageId));
+        Assert.Equal(3, single.RetryCount);
+    }
 }

@@ -189,6 +189,7 @@ export interface BackfillPayload {
   fieldName: string;
   days: number;
   dryRun: boolean;
+  afterId: number;
 }
 
 export interface BackfillResult {
@@ -198,4 +199,5 @@ export interface BackfillResult {
   failed?: number;
   dryRun?: boolean;
   truncated?: boolean;
+  lastId?: number;
 }

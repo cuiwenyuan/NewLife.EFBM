@@ -99,7 +99,9 @@ public sealed class FieldBackfillServiceTests
     public async Task Backfill_ExplicitField()
     {
         var tag = Guid.NewGuid().ToString("N")[..6];
-        var eventName = "ORDER_COMPLETED";
+        var eventName = "ORDER_COMPLETED_" + tag.ToUpperInvariant();
+        // 字段已在「字段演进」登记但还没标记固化：显式指定字段名仍可回填（登记校验会放行）
+        new FieldDict { Event = eventName, FieldName = "customField", DisplayName = "自定义字段", JsonType = "String", Solidified = false }.Insert();
         var raw = SeedRaw(eventName, null, "{\"customField\":\"X9\"}");
 
         var result = await _service.BackfillAsync(new BackfillRequest { Event = eventName, FieldName = "customField" }, "tester");
@@ -205,6 +207,88 @@ public sealed class FieldBackfillServiceTests
         var saved = DeviceEventRaw.FindById(raw.Id);
         Assert.True(String.IsNullOrEmpty(saved.BoxType), "试运行不应写固化列");
         Assert.True(String.IsNullOrEmpty(saved.ExtJson), "试运行不应写 ExtJson");
+    }
+
+    [Fact(DisplayName = "回填_按AfterId游标分批推进_每批接着上次最大主键继续")]
+    public async Task Backfill_AfterId_ContinuesFromLastId()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var eventName = RegisterField(tag, "boxType");
+        var first = SeedRaw(eventName, null, "{\"boxType\":\"A1\"}");
+        var second = SeedRaw(eventName, null, "{\"boxType\":\"A2\"}");
+
+        var batch1 = await _service.BackfillAsync(new BackfillRequest { Event = eventName, Limit = 1 }, "tester");
+        Assert.True(batch1.Success);
+        Assert.True(batch1.Truncated);
+        Assert.Equal(1, batch1.Scanned);
+        Assert.Equal(1, batch1.Updated);
+        Assert.Equal(first.Id, batch1.LastId);
+
+        var batch2 = await _service.BackfillAsync(new BackfillRequest { Event = eventName, Limit = 1, AfterId = batch1.LastId }, "tester");
+        Assert.True(batch2.Success);
+        Assert.False(batch2.Truncated);
+        Assert.Equal(1, batch2.Scanned);
+        Assert.Equal(1, batch2.Updated);
+        Assert.Equal(second.Id, batch2.LastId);
+        Assert.Equal("A2", DeviceEventRaw.FindById(second.Id).BoxType);
+
+        var done = await _service.BackfillAsync(new BackfillRequest { Event = eventName, AfterId = batch2.LastId }, "tester");
+        Assert.True(done.Success);
+        Assert.Equal(0, done.Scanned);
+        Assert.False(done.Truncated);
+        Assert.Equal(second.Id, done.LastId);
+    }
+
+    [Fact(DisplayName = "回填_显式指定的未登记字段_明确拒绝不碰库")]
+    public async Task Backfill_UnregisteredExplicitField_Rejected()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var eventName = "ORDER_COMPLETED_" + tag.ToUpperInvariant();
+        var raw = SeedRaw(eventName, null, "{\"customField\":\"X9\"}");
+
+        var result = await _service.BackfillAsync(new BackfillRequest { Event = eventName, FieldName = "customField" }, "tester");
+
+        Assert.False(result.Success);
+        Assert.Contains("未登记", result.Reason);
+        Assert.Equal(0, result.Updated);
+        Assert.True(String.IsNullOrEmpty(DeviceEventRaw.FindById(raw.Id).ExtJson));
+    }
+
+    [Fact(DisplayName = "回填_原文缺data对象_不回退到根对象取值")]
+    public async Task Backfill_NoDataObject_DoesNotFallbackToRoot()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var eventName = RegisterField(tag, "boxType");
+        var time = DateTime.Now;
+        var raw = new DeviceEventRaw
+        {
+            EventKey = Guid.NewGuid().ToString("N"),
+            MessageId = Guid.NewGuid().ToString("D"),
+            StreamId = "1-0",
+            Event = eventName,
+            DeviceId = "FBOX-BF-" + Guid.NewGuid().ToString("N")[..6],
+            EventTimeRaw = time.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            EventTime = time,
+            // 根对象直接放了同名业务字段，但没有 data 节点：不能把它当业务载荷回填
+            RawJson = "{\"event\":\"" + eventName + "\",\"boxType\":\"DOWN\"}",
+            DataJson = String.Empty,
+            UnknownFields = "boxType",
+            ParseVersion = EfbmDefaults.ParseVersion,
+            SourceIp = "127.0.0.1",
+            ReceivedAt = time,
+            ProcessStatus = RawProcessStatus.Persisted,
+            PersistedAt = time,
+            RepeatCount = 0,
+        };
+        raw.Insert();
+
+        var result = await _service.BackfillAsync(new BackfillRequest { Event = eventName }, "tester");
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.Updated);
+        var saved = DeviceEventRaw.FindById(raw.Id);
+        Assert.True(String.IsNullOrEmpty(saved.BoxType));
+        Assert.True(String.IsNullOrEmpty(saved.ExtJson));
     }
 
     /// <summary>登记一个「已固化」字段；事件名带随机后缀，避免用例之间互相影响。</summary>

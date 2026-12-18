@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EFBM.Core;
 using EFBM.Data.Entities;
+using EFBM.Web.Services;
 
 namespace EFBM.Web.Consumers.Handlers;
 
@@ -83,10 +84,10 @@ public static class WorkOrderSync
         if (String.IsNullOrEmpty(orderId)) return;
 
         var eventTime = envelope.EventTimeUtc == DateTime.MinValue ? DateTime.UtcNow : envelope.EventTimeUtc;
-        var entity = WorkOrder.FindAll(WorkOrder._.OrderId == orderId).FirstOrDefault();
-        if (entity == null)
+
+        if (WorkOrder.FindCount(WorkOrder._.OrderId == orderId, null, null, 0, 1) <= 0)
         {
-            entity = new WorkOrder
+            var entity = new WorkOrder
             {
                 OrderId = orderId,
                 BoxId = boxId,
@@ -106,36 +107,36 @@ public static class WorkOrderSync
                 entity.CompletedAt = eventTime;
             }
 
-            entity.Insert();
-            return;
+            try
+            {
+                entity.Insert();
+                return;
+            }
+            catch (Exception ex) when (EntitySql.IsDuplicateKey(ex))
+            {
+                // 并发首次上报：另一实例刚建好工单，落到下面的原子更新路径
+            }
         }
 
-        var dirty = false;
+        // 原子条件更新：把「只补空缺 / 累计取大 / 开始取小 / 最近取大」放进一条 UPDATE，
+        // 多实例并发时由数据库行锁串行化，不再读整行到内存再覆盖写导致丢更新
+        var box = boxId ?? String.Empty;
+        var plan = planQty ?? 0;
+        var done = completedQty ?? 0;
+        EntitySql.Execute(
+            "Update WorkOrder Set "
+            + "BoxId=CASE WHEN (BoxId Is Null Or BoxId='') And @box<>'' THEN @box ELSE BoxId END, "
+            + "PlanQty=CASE WHEN (PlanQty Is Null Or PlanQty=0) And @plan>0 THEN @plan ELSE PlanQty END, "
+            + "CompletedQty=CASE WHEN CompletedQty Is Null Or @done>CompletedQty THEN @done ELSE CompletedQty END, "
+            + "StartedAt=CASE WHEN StartedAt Is Null Or StartedAt>@t THEN @t ELSE StartedAt END, "
+            + "LastReportAt=CASE WHEN LastReportAt Is Null Or LastReportAt<@t THEN @t ELSE LastReportAt END "
+            + "Where OrderId=@order",
+            ("box", box), ("plan", plan), ("done", done), ("t", eventTime), ("order", orderId));
 
-        // 空位补齐：盒型 / 计划数量只在工单没有时才取报文值，不反向覆盖
-        if (String.IsNullOrEmpty(entity.BoxId) && !String.IsNullOrEmpty(boxId)) { entity.BoxId = boxId; dirty = true; }
-        if (entity.PlanQty == 0 && planQty is > 0) { entity.PlanQty = planQty.Value; dirty = true; }
-
-        // 累计值取大收敛：旧值绝不覆盖新值（乱序 / 重复投递都安全）
-        if (completedQty is > 0 && completedQty.Value > entity.CompletedQty)
-        {
-            entity.CompletedQty = completedQty.Value;
-            dirty = true;
-        }
-
-        // 开始时间只取小：ORDER_STARTED 晚到时把起点提前到真实开工时刻
-        if (eventTime < entity.StartedAt) { entity.StartedAt = eventTime; dirty = true; }
-
-        if (eventTime > entity.LastReportAt) { entity.LastReportAt = eventTime; dirty = true; }
-
-        // 派生完成状态：首次达标定格，之后不改写
-        if (entity.Status != StatusCompleted && entity.PlanQty > 0 && entity.CompletedQty >= entity.PlanQty)
-        {
-            entity.Status = StatusCompleted;
-            entity.CompletedAt = eventTime;
-            dirty = true;
-        }
-
-        if (dirty) entity.Update();
+        // 派生完成状态：首次达标切换并定格完成时间，已完成的后续事件不再改写
+        EntitySql.Execute(
+            "Update WorkOrder Set Status=@status, CompletedAt=@t "
+            + "Where OrderId=@order And Status<>@status And PlanQty>0 And CompletedQty>=PlanQty",
+            ("status", StatusCompleted), ("t", eventTime), ("order", orderId));
     }
 }

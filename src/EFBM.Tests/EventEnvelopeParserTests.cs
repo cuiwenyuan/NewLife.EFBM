@@ -45,7 +45,7 @@ public class EventEnvelopeParserTests
         Assert.Equal(receivedAt, env.ReceivedAt);
         Assert.Equal("10.0.0.9", env.SourceIp);
         Assert.Equal("m-old", env.ReplayOf);
-        Assert.Equal("1.0", env.ParseVersion);
+        Assert.Equal("1.1", env.ParseVersion);
         Assert.Contains("\"orderId\"", env.DataJson);   // GetRawText 连内部空格也保留
         Assert.Contains(env.DataJson, env.RawJson);
         Assert.Equal(new DateTime(2026, 7, 23, 10, 0, 10, DateTimeKind.Utc), env.EventTimeUtc);
@@ -117,19 +117,45 @@ public class EventEnvelopeParserTests
     [Fact(DisplayName = "TryParse_新增字段嵌套对象与数组_全量留存且只打W102")]
     public void UnknownFields_AreCollectedButNeverRejected()
     {
-        const String raw = "{\"event\":\"ORDER_COMPLETED\",\"deviceId\":\"FBOX-A01\",\"timestamp\":\"2026-07-23T18:00:10+08:00\",\"data\":{\"orderId\":\"WO-001\",\"boxId\":\"BOX-0001\",\"planQty\":1000,\"completedQty\":1,\"boxType\":\"A\",\"operator\":{\"id\":7},\"tags\":[\"x\",\"y\"]}}";
+        const String raw = "{\"event\":\"ORDER_COMPLETED\",\"deviceId\":\"FBOX-A01\",\"timestamp\":\"2026-07-23T18:00:10+08:00\",\"data\":{\"orderId\":\"WO-001\",\"boxId\":\"BOX-0001\",\"planQty\":1000,\"completedQty\":1,\"boxType\":\"A\",\"coatingSide\":\"X\",\"operator\":{\"id\":7},\"tags\":[\"x\",\"y\"]}}";
 
         Assert.True(EventEnvelopeParser.TryParse(raw, null, out var env, out _));
         Assert.Contains(ParseWarnings.UnknownField, env.ParseWarning);
-        Assert.Contains("boxType", env.UnknownFields);
+        // boxType 已登记并固化：不再算未知字段，直接提取到信封供落正式列
+        Assert.DoesNotContain("boxType", env.UnknownFields);
+        Assert.Equal("A", env.BoxType);
+        Assert.Contains("coatingSide", env.UnknownFields);
         Assert.Contains("operator", env.UnknownFields);
         Assert.Contains("tags", env.UnknownFields);
 
         using var doc = JsonDocument.Parse(env.ExtJson);
-        Assert.Equal("A", doc.RootElement.GetProperty("boxType").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("boxType", out _));
+        Assert.Equal("X", doc.RootElement.GetProperty("coatingSide").GetString());
         Assert.Equal(7, doc.RootElement.GetProperty("operator").GetProperty("id").GetInt32());
         Assert.Equal(2, doc.RootElement.GetProperty("tags").GetArrayLength());
         Assert.Equal(raw, env.RawJson);
+    }
+
+    [Fact(DisplayName = "TryParse_已固化boxType_提取到信封且不产生未知字段告警")]
+    public void BoxType_IsExtractedForOrderCompleted()
+    {
+        const String raw = "{\"event\":\"ORDER_COMPLETED\",\"deviceId\":\"FBOX-A01\",\"timestamp\":\"2026-07-23T18:00:10+08:00\",\"data\":{\"orderId\":\"WO-001\",\"boxId\":\"BOX-0001\",\"planQty\":1000,\"completedQty\":1,\"boxType\":\"A7\"}}";
+
+        Assert.True(EventEnvelopeParser.TryParse(raw, null, out var env, out _));
+        Assert.Equal("A7", env.BoxType);
+        Assert.Equal(String.Empty, env.UnknownFields);
+        Assert.DoesNotContain(ParseWarnings.UnknownField, env.ParseWarning);
+        Assert.Equal(String.Empty, env.ExtJson);
+    }
+
+    [Fact(DisplayName = "TryParse_boxType非字符串_只打类型告警且不落入固化列")]
+    public void BoxType_NonString_WarnsButDoesNotFillColumn()
+    {
+        const String raw = "{\"event\":\"ORDER_COMPLETED\",\"deviceId\":\"FBOX-A01\",\"timestamp\":\"2026-07-23T18:00:10+08:00\",\"data\":{\"orderId\":\"WO-001\",\"boxId\":\"BOX-0001\",\"planQty\":1000,\"completedQty\":1,\"boxType\":123}}";
+
+        Assert.True(EventEnvelopeParser.TryParse(raw, null, out var env, out _));
+        Assert.Null(env.BoxType);
+        Assert.Contains(ParseWarnings.TypeMismatch, env.ParseWarning);
     }
 
     [Fact(DisplayName = "TryParse_顶层未知字段_也计入UnknownFields并打W102")]

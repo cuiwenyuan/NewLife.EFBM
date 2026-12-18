@@ -113,8 +113,8 @@ public class FieldEvolutionController : EfbmAdminController
 
         return Json(0, "ok", new
         {
-            from = snapshot.From.ToString("yyyy-MM-dd HH:mm"),
-            to = snapshot.To.ToString("yyyy-MM-dd HH:mm"),
+            from = snapshot.From.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+            to = snapshot.To.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
             days = snapshot.From == default ? FieldEvolutionService.DefaultDays : Math.Max(1, (Int32)(snapshot.To - snapshot.From).TotalDays),
             maxRows = snapshot.MaxRows == 0 ? FieldEvolutionService.DefaultMaxRows : snapshot.MaxRows,
             scannedRows = snapshot.ScannedRows,
@@ -164,13 +164,14 @@ public class FieldEvolutionController : EfbmAdminController
     /// <param name="fieldName">只回填某个字段；为空表示登记表里所有已固化字段。</param>
     /// <param name="days">只回填最近多少天；<c>≤0</c> 表示不限。</param>
     /// <param name="dryRun">是否试运行（只统计不写库）。</param>
+    /// <param name="afterId">游标：只处理主键大于该值的报文；<c>0</c> 表示从头开始，续跑时传上次结果的 <c>lastId</c>。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>回填结果。</returns>
-    /// <remarks>数据量大时单次会受上限截断，返回里 <c>truncated=true</c> 表示可再点一次继续推进。</remarks>
+    /// <remarks>数据量大时单次会受上限截断，返回里 <c>truncated=true</c> 与 <c>lastId</c> 指示用哪个游标继续推进。</remarks>
     [HttpPost]
     [EntityAuthorize(PermissionFlags.Update)]
     public async Task<ActionResult> Backfill([FromForm] String eventName, [FromForm] String fieldName, [FromForm] Int32 days,
-        [FromForm] Boolean dryRun, CancellationToken cancellationToken)
+        [FromForm] Boolean dryRun, [FromForm] Int64 afterId, CancellationToken cancellationToken)
     {
         if (!Confirmed("Backfill")) return Json(400, ConfirmHint("回溯回填"));
 
@@ -180,11 +181,13 @@ public class FieldEvolutionController : EfbmAdminController
             FieldName = fieldName,
             From = days > 0 ? DateTime.UtcNow.AddDays(-days) : null,
             DryRun = dryRun,
+            AfterId = afterId > 0 ? afterId : 0,
         }, OperatorName, cancellationToken).ConfigureAwait(false);
 
         if (!result.Success) return Json(409, result.Reason);
 
-        var message = $"扫描 {result.Scanned} 条，回填 {result.Updated} 条" + (result.Truncated ? "（已达单次上限，可再次执行）" : String.Empty);
+        var message = $"扫描 {result.Scanned} 条，回填 {result.Updated} 条"
+            + (result.Truncated ? $"（已达单次上限，下次 AfterId={result.LastId} 继续）" : String.Empty);
         return Json(0, dryRun ? $"试运行：{message}" : message, result);
     }
 

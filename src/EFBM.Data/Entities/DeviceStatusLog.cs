@@ -17,7 +17,7 @@ namespace EFBM.Data.Entities;
 [Serializable]
 [DataObject]
 [Description("设备状态流水")]
-[BindIndex("IX_DeviceStatusLog_EventKey", false, "EventKey")]
+[BindIndex("IU_DeviceStatusLog_EventKey", true, "EventKey")]
 [BindIndex("IX_DeviceStatusLog_DeviceId_EventTime", false, "DeviceId,EventTime")]
 [BindTable("DeviceStatusLog", Description = "设备状态流水", ConnName = "EFBM", DbType = DatabaseType.None)]
 public partial class DeviceStatusLog
@@ -270,15 +270,15 @@ public partial class DeviceStatusLog
 
     /// <summary>根据幂等键查找</summary>
     /// <param name="eventKey">幂等键</param>
-    /// <returns>实体列表</returns>
-    public static IList<DeviceStatusLog> FindAllByEventKey(String eventKey)
+    /// <returns>实体对象</returns>
+    public static DeviceStatusLog FindByEventKey(String eventKey)
     {
-        if (eventKey.IsNullOrEmpty()) return [];
+        if (eventKey.IsNullOrEmpty()) return null;
 
         // 实体缓存
-        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.FindAll(e => e.EventKey.EqualIgnoreCase(eventKey));
+        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.Find(e => e.EventKey.EqualIgnoreCase(eventKey));
 
-        return FindAll(_.EventKey == eventKey);
+        return Find(_.EventKey == eventKey);
     }
     #endregion
 

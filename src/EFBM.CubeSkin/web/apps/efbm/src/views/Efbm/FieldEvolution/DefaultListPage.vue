@@ -187,9 +187,18 @@
                 </el-form-item>
               </el-col>
             </el-row>
-            <el-form-item label="最近天数（0 = 不限）">
-              <el-input-number v-model="backfill.days" :min="0" :max="3650" style="width: 100%" />
-            </el-form-item>
+            <el-row :gutter="12">
+              <el-col :span="12">
+                <el-form-item label="最近天数（0 = 不限）">
+                  <el-input-number v-model="backfill.days" :min="0" :max="3650" style="width: 100%" />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="起始游标 AfterId（0 = 从头）">
+                  <el-input-number v-model="backfill.afterId" :min="0" :step="1" step-strictly style="width: 100%" />
+                </el-form-item>
+              </el-col>
+            </el-row>
             <el-form-item>
               <el-checkbox v-model="backfill.dryRun">只试运行，不写库</el-checkbox>
             </el-form-item>
@@ -275,7 +284,7 @@
     eventName: [{ required: true, message: '事件名必填', trigger: 'blur' }],
     fieldName: [{ required: true, message: '字段名必填', trigger: 'blur' }],
   };
-  const backfill = reactive<BackfillPayload>({ eventName: '', fieldName: '', days: 0, dryRun: false });
+  const backfill = reactive<BackfillPayload>({ eventName: '', fieldName: '', days: 0, dryRun: false, afterId: 0 });
   const backfillConfirm = ref(false);
   const del = reactive({ visible: false, id: 0, label: '', saving: false });
 
@@ -409,10 +418,11 @@
         ? `\n字段：${(json.data.fields || []).join('、') || '—'}` +
           `\n扫描 ${json.data.scanned} 条，${json.data.dryRun ? '将回填 ' : '回填 '}${json.data.updated} 条` +
           (json.data.failed ? `，失败 ${json.data.failed} 条` : '') +
-          (json.data.truncated ? '（已达单次上限）' : '')
+          (json.data.truncated ? `（已达单次上限，下次从 AfterId=${json.data.lastId} 继续）` : '')
         : ''));
       if (r.ok) {
         backfillConfirm.value = false;
+        if (json.data?.truncated && json.data.lastId) backfill.afterId = json.data.lastId;
         if (!backfill.dryRun) await doScan(false); // 保留回填结果提示
       }
     } catch (e) {

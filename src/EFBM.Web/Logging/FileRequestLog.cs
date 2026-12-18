@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using EFBM.Core;
 
@@ -12,10 +13,10 @@ namespace EFBM.Web.Logging;
 ///
 /// 设计要点：
 /// ① 每天一个文件 <c>api-yyyyMMdd.log</c>，超过 <c>MaxFileMB</c> 当日切 <c>-002</c>；
-/// ② 每次写入后 <see cref="RequestLogOptions.FlushToDisk"/> 为真则 <c>fsync</c>，断电也不丢；
-/// ③ 单一信号量串行化写入，避免多请求交错写坏行；
-/// ④ <b>任何异常都不得抛给调用方</b>——日志坏了不能反过来让接收链路失败，只累计失败计数供 <c>/health</c> 暴露；
-/// ⑤ 只清理本目录、本前缀、超过保留期的 <c>*.log</c>，绝不碰其它文件。
+/// ② 写入先入内存队列，由唯一的刷盘线程合并成批：一批行一次写出、一次 <c>Flush</c>（<see cref="RequestLogOptions.FlushToDisk"/> 为真时含 fsync），
+///    高并发下多条请求共享一次 fsync，避免全局串行逐条 fsync；调用方仍要等本批真正落盘才拿到 <c>true</c>；
+/// ③ <b>任何异常都不得抛给调用方</b>——日志坏了不能反过来让接收链路失败，只累计失败计数供 <c>/health</c> 暴露；
+/// ④ 只清理本目录、本前缀、超过保留期的 <c>*.log</c>，绝不碰其它文件。
 /// </remarks>
 public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
 {
@@ -23,10 +24,12 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
 
     private readonly RequestLogOptions _options;
     private readonly Int64 _maxBytes;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentQueue<PendingWrite> _pending = new();
+    private readonly Object _sync = new();
+    private Boolean _draining;
+    private Boolean _disposed;
 
     private FileStream _stream;
-    private StreamWriter _writer;
     private DateTime _fileDate;
     private Int32 _sequence;
     private Int64 _bytesInFile;
@@ -80,32 +83,53 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
     /// <param name="entry">日志条目。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>成功落盘返回 <c>true</c>。</returns>
-    public async Task<Boolean> WriteAsync(RequestLogEntry entry, CancellationToken cancellationToken = default)
+    public Task<Boolean> WriteAsync(RequestLogEntry entry, CancellationToken cancellationToken = default)
     {
-        if (!_options.Enabled || entry == null) return false;
+        if (!_options.Enabled || entry == null) return Task.FromResult(false);
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            RecordFailure(new OperationCanceledException(cancellationToken));
+            return Task.FromResult(false);
+        }
+
+        // 序列化与 UTF-8 编码放到调用线程并行做，刷盘线程只做 Write + Flush
+        Byte[] payload;
         try
         {
             var line = entry.ToJson(_options.IncludeRaw);
-            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                WriteLine(line);
-            }
-            finally
-            {
-                _gate.Release();
-            }
-
-            Interlocked.Increment(ref _written);
-            Interlocked.Exchange(ref _lastWriteTicks, DateTime.UtcNow.Ticks);
-            return true;
+            var count = Utf8NoBom.GetByteCount(line);
+            payload = new Byte[count + 1];
+            Utf8NoBom.GetBytes(line, 0, line.Length, payload, 0);
+            payload[count] = (Byte)'\n';
         }
         catch (Exception ex)
         {
             RecordFailure(ex);
-            return false;
+            return Task.FromResult(false);
         }
+
+        var item = new PendingWrite(payload);
+        var start = false;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                RecordFailure(new ObjectDisposedException(nameof(FileRequestLog)));
+                return Task.FromResult(false);
+            }
+
+            _pending.Enqueue(item);
+            if (!_draining)
+            {
+                _draining = true;
+                start = true;
+            }
+        }
+
+        if (start) DrainPending();
+
+        return item.Completion.Task;
     }
 
     /// <summary>读取运行状态；不抛异常。</summary>
@@ -126,26 +150,67 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
         };
     }
 
-    /// <summary>写入一行并（可选）刷到磁盘。</summary>
-    /// <param name="line">已序列化的 JSON 行。</param>
-    private void WriteLine(String line)
+    /// <summary>刷盘循环：把当前队列里的所有待写行合并成一批写出并完成各自等待；仅由抢占到 <c>_draining</c> 的调用线程执行。</summary>
+    private void DrainPending()
+    {
+        while (true)
+        {
+            var batch = new List<PendingWrite>();
+            while (_pending.TryDequeue(out var item)) batch.Add(item);
+
+            if (batch.Count == 0)
+            {
+                lock (_sync)
+                {
+                    // 必须在锁内二次确认：若空判断与清标志之间又有新行入队，会丢失唤醒
+                    if (_pending.IsEmpty)
+                    {
+                        _draining = false;
+                        Monitor.PulseAll(_sync);
+                        return;
+                    }
+                }
+
+                continue;
+            }
+
+            try
+            {
+                WriteBatch(batch);
+                Interlocked.Add(ref _written, batch.Count);
+                Interlocked.Exchange(ref _lastWriteTicks, DateTime.UtcNow.Ticks);
+                foreach (var item in batch) item.Completion.TrySetResult(true);
+            }
+            catch (Exception ex)
+            {
+                // 句柄可能已处于半写状态：关掉让下一批重新打开并按文件真实长度继续
+                CloseWriter();
+                RecordFailure(ex, batch.Count);
+                foreach (var item in batch) item.Completion.TrySetResult(false);
+            }
+        }
+    }
+
+    /// <summary>把一批已编码好的行一次写入文件并刷新；<see cref="RequestLogOptions.FlushToDisk"/> 为真时含 fsync。</summary>
+    /// <param name="batch">待写批次。</param>
+    private void WriteBatch(List<PendingWrite> batch)
     {
         EnsureWriter();
 
-        _writer.Write(line);
-        _writer.Write('\n');
-        _writer.Flush();
+        foreach (var item in batch)
+        {
+            _stream.Write(item.Payload, 0, item.Payload.Length);
+            _bytesInFile += item.Payload.Length;
+        }
 
-        if (_options.FlushToDisk) _stream.Flush(true);
-
-        _bytesInFile += Encoding.UTF8.GetByteCount(line) + 1;
+        _stream.Flush(_options.FlushToDisk);
     }
 
-    /// <summary>按日期与大小切换文件；仅在写入锁内调用。</summary>
+    /// <summary>按日期与大小切换文件；仅在刷盘线程内调用。</summary>
     private void EnsureWriter()
     {
         var today = DateTime.Now.Date;
-        var rollByDate = _writer == null || today != _fileDate;
+        var rollByDate = _stream == null || today != _fileDate;
         var rollBySize = !rollByDate && _bytesInFile >= _maxBytes;
 
         if (!rollByDate && !rollBySize) return;
@@ -176,7 +241,6 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
         var path = Path.Combine(Directory, name);
 
         _stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite, 64 * 1024, FileOptions.None);
-        _writer = new StreamWriter(_stream, Utf8NoBom) { AutoFlush = false };
         _bytesInFile = _stream.Length;
         _currentFile = path;
 
@@ -206,29 +270,53 @@ public sealed class FileRequestLog : IRequestLog, IRequestLogProbe, IDisposable
 
     /// <summary>记录一次写入失败，供健康检查与告警使用。</summary>
     /// <param name="ex">异常。</param>
-    private void RecordFailure(Exception ex)
+    private void RecordFailure(Exception ex) => RecordFailure(ex, 1);
+
+    /// <summary>记录一批写入失败，供健康检查与告警使用。</summary>
+    /// <param name="ex">异常。</param>
+    /// <param name="failures">本批失败的条数。</param>
+    private void RecordFailure(Exception ex, Int32 failures)
     {
-        Interlocked.Increment(ref _failed);
+        Interlocked.Add(ref _failed, failures);
         _lastError = $"{ex.GetType().Name}: {ex.Message}";
     }
 
     /// <summary>关闭当前文件句柄。</summary>
     private void CloseWriter()
     {
-        try { _writer?.Dispose(); } catch { /* 关闭失败不影响后续重建 */ }
-        try { _stream?.Dispose(); } catch { /* 同上 */ }
+        try { _stream?.Dispose(); } catch { /* 关闭失败不影响后续重建 */ }
 
-        _writer = null;
         _stream = null;
     }
 
     /// <summary>释放文件句柄。</summary>
     public void Dispose()
     {
-        _gate.Wait();
-        try { CloseWriter(); }
-        finally { _gate.Release(); }
+        lock (_sync)
+        {
+            while (_draining) Monitor.Wait(_sync, 100);
+            if (_disposed) return;
 
-        _gate.Dispose();
+            _disposed = true;
+            CloseWriter();
+        }
+    }
+
+    /// <summary>排队中的一条待写日志：已编码为含换行的 UTF-8 字节。</summary>
+    private sealed class PendingWrite
+    {
+        /// <summary>构造待写项。</summary>
+        /// <param name="payload">含结尾换行的 UTF-8 字节。</param>
+        public PendingWrite(Byte[] payload)
+        {
+            Payload = payload;
+            Completion = new TaskCompletionSource<Boolean>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        /// <summary>待写入字节（含 <c>\n</c>）。</summary>
+        public Byte[] Payload { get; }
+
+        /// <summary>落盘结果：成功 <c>true</c>，失败 <c>false</c>。</summary>
+        public TaskCompletionSource<Boolean> Completion { get; }
     }
 }

@@ -47,7 +47,7 @@ public sealed class EventAdminServiceTests
     private static DeviceEventRaw Seed(String eventKey, String deviceId = "FBOX-A01", String eventName = "ORDER_COMPLETED",
         Int32 processStatus = RawProcessStatus.Persisted, DateTime? receivedAt = null, String rawJson = null)
     {
-        var time = receivedAt ?? new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Local);
+        var time = receivedAt ?? new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc);
 
         var entity = new DeviceEventRaw
         {
@@ -93,21 +93,38 @@ public sealed class EventAdminServiceTests
     [Fact(DisplayName = "后台检索_按接收时间区间过滤_边界含两端")]
     public async Task Query_ByTimeRange_Inclusive()
     {
-        Seed("t-1", "FBOX-T", receivedAt: new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Local));
-        Seed("t-2", "FBOX-T", receivedAt: new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Local));
-        Seed("t-3", "FBOX-T", receivedAt: new DateTime(2026, 11, 14, 9, 0, 0, DateTimeKind.Local));
+        Seed("t-1", "FBOX-T", receivedAt: new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc));
+        Seed("t-2", "FBOX-T", receivedAt: new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc));
+        Seed("t-3", "FBOX-T", receivedAt: new DateTime(2026, 11, 14, 9, 0, 0, DateTimeKind.Utc));
 
         var result = await _query.QueryAsync(new EventQuery
         {
             DeviceId = "FBOX-T",
-            From = new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Local),
-            To = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Local),
+            From = new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc),
+            To = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc),
         });
 
         Assert.Equal(2, result.Total);
         Assert.Contains(result.Items, x => x.EventKey == "t-1");
         Assert.Contains(result.Items, x => x.EventKey == "t-2");
         Assert.DoesNotContain(result.Items, x => x.EventKey == "t-3");
+    }
+
+    [Fact(DisplayName = "后台检索_本地时间入参按UTC归一化后匹配UTC列")]
+    public async Task Query_LocalTimeRange_IsNormalizedToUtc()
+    {
+        var local = new DateTime(2022, 3, 1, 10, 0, 0, DateTimeKind.Local);
+        Seed("tz-1", "FBOX-TZ", receivedAt: local.ToUniversalTime());
+
+        var result = await _query.QueryAsync(new EventQuery
+        {
+            DeviceId = "FBOX-TZ",
+            From = new DateTime(2022, 3, 1, 9, 0, 0, DateTimeKind.Local),
+            To = new DateTime(2022, 3, 1, 11, 0, 0, DateTimeKind.Local),
+        });
+
+        var item = Assert.Single(result.Items);
+        Assert.Equal("tz-1", item.EventKey);
     }
 
     [Fact(DisplayName = "后台检索_时间区间倒挂_返回空集")]
@@ -296,7 +313,7 @@ public sealed class EventAdminServiceTests
             DeviceId = "FBOX-A01",
             Timestamp = "2026-11-12T09:00:00+08:00",
             RawJson = "{\"event\":\"ORDER_COMPLETED\",\"deviceId\":\"FBOX-A01\",\"timestamp\":\"2026-11-12T09:00:00+08:00\",\"data\":{\"completedQty\":1}}",
-            ReceivedAt = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Local),
+            ReceivedAt = new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc),
             SourceIp = "127.0.0.1",
         };
 

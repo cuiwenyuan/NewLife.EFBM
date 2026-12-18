@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 
 namespace EFBM.Core;
@@ -87,7 +86,7 @@ public sealed class RequestAuthenticator
         }
 
         // 统一 401 文案，避免通过错误差异枚举出有效 AppKey
-        if (credential == null || !SecureEquals(credential.AppSecret, appSecret))
+        if (credential == null || !AccessPolicy.SecureEquals(credential.AppSecret, appSecret))
             return AuthResult.Unauthorized("设备凭据无效");
 
         if (!credential.Enabled)
@@ -134,20 +133,5 @@ public sealed class RequestAuthenticator
         appKey = text[..idx];
         appSecret = text[(idx + 1)..];
         return true;
-    }
-
-    /// <summary>定长时间比较，避免通过响应耗时逐字节猜测 AppSecret。</summary>
-    /// <param name="expected">库中密钥。</param>
-    /// <param name="actual">请求携带密钥。</param>
-    /// <returns>一致返回 <c>true</c>。</returns>
-    private static Boolean SecureEquals(String expected, String actual)
-    {
-        if (expected == null || actual == null) return false;
-
-        var left = Encoding.UTF8.GetBytes(expected);
-        var right = Encoding.UTF8.GetBytes(actual);
-        if (left.Length != right.Length) return false;
-
-        return CryptographicOperations.FixedTimeEquals(left, right);
     }
 }

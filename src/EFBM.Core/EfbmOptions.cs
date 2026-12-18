@@ -69,6 +69,13 @@ public class EfbmOptions
     /// <summary>消费者单条消息的进程内重试上限；超过后先写死信表再确认（FR-12，绝不自动丢弃）。</summary>
     public Int32 ConsumerMaxRetry { get; set; } = EfbmDefaults.ConsumerMaxRetry;
 
+    /// <summary>消费失败后的首次重试退避（毫秒），按重试次数指数递增并封顶 30 秒；0 表示不等待。</summary>
+    /// <remarks>
+    /// 失败消息不 Ack、留在 PEL，但不会毫秒级连续重试把瞬时故障烧成死信；
+    /// 退避期间同批次的新消息照常消费（队列读取在 PEL 未满额时补读新消息）。
+    /// </remarks>
+    public Int32 ConsumerRetryBaseDelayMs { get; set; } = EfbmDefaults.ConsumerRetryBaseDelayMs;
+
     /// <summary>接管其他消费者遗留未确认消息的空闲阈值（秒）；<c>0</c> 表示不接管。默认 300。</summary>
     /// <remarks>
     /// 消费者名是「主机名@进程号」，每次重启都换名字：旧消费者留在 PEL 里的未确认消息
@@ -209,6 +216,8 @@ public class EfbmOptions
             throw new InvalidOperationException("凭据缓存秒数不得为负数");
         if (ConsumerMaxRetry < 1)
             throw new InvalidOperationException("消费重试上限至少为 1（EFBM:ConsumerMaxRetry>=1）");
+        if (ConsumerRetryBaseDelayMs < 0)
+            throw new InvalidOperationException("消费重试退避不得为负数（EFBM:ConsumerRetryBaseDelayMs>=0）");
         if (BatchSize <= 0 || BatchIntervalMs <= 0)
             throw new InvalidOperationException("消费者攒批条数与间隔必须为正数");
         if (PersistClaimIdleSeconds < 0)

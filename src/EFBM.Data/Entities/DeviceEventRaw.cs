@@ -22,6 +22,7 @@ namespace EFBM.Data.Entities;
 [BindIndex("IX_DeviceEventRaw_Event_ReceivedAt", false, "Event,ReceivedAt")]
 [BindIndex("IX_DeviceEventRaw_StreamId", false, "StreamId")]
 [BindIndex("IX_DeviceEventRaw_ProcessStatus_HandleStatus_ReceivedAt", false, "ProcessStatus,HandleStatus,ReceivedAt")]
+[BindIndex("IX_DeviceEventRaw_ReceivedAt", false, "ReceivedAt")]
 [BindTable("DeviceEventRaw", Description = "原始上报报文", ConnName = "EFBM", DbType = DatabaseType.None)]
 public partial class DeviceEventRaw
 {

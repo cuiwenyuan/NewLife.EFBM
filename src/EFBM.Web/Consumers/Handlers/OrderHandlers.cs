@@ -1,6 +1,7 @@
 using EFBM.Core;
 using EFBM.Data.Entities;
 using EFBM.Web.Consumers.Handlers;
+using EFBM.Web.Services;
 
 namespace EFBM.Web.Consumers.Handlers;
 
@@ -82,11 +83,10 @@ internal static class OrderQtyHandlerCore
         var orderId = HandlerData.GetString(data, "orderId");
         var eventKey = envelope.EventKey;
 
-        // 逐件明细 / 产量记录全量保存：唯一键查重，重投（含中断恢复）不会产生第二条
+        // 逐件明细 / 产量记录全量保存：EventKey 唯一索引兜底幂等（重投直接命中唯一键，不先读整行）
         if (!String.IsNullOrEmpty(orderId) && !String.IsNullOrEmpty(eventKey))
         {
-            var exists = ProductionRecord.FindAll(ProductionRecord._.EventKey == eventKey).Any();
-            if (!exists)
+            try
             {
                 new ProductionRecord
                 {
@@ -102,6 +102,10 @@ internal static class OrderQtyHandlerCore
                     ExtJson = envelope.ExtJson,
                     ParseVersion = envelope.ParseVersion,
                 }.Insert();
+            }
+            catch (Exception ex) when (EntitySql.IsDuplicateKey(ex))
+            {
+                // 同一 EventKey 已落库：幂等跳过
             }
         }
 

@@ -19,7 +19,7 @@ namespace EFBM.Data.Entities;
 [Description("故障记录")]
 [BindIndex("IX_FaultRecord_DeviceId_OccurredAt", false, "DeviceId,OccurredAt")]
 [BindIndex("IX_FaultRecord_Status", false, "Status")]
-[BindIndex("IX_FaultRecord_EventKey", false, "EventKey")]
+[BindIndex("IU_FaultRecord_EventKey", true, "EventKey")]
 [BindTable("FaultRecord", Description = "故障记录", ConnName = "EFBM", DbType = DatabaseType.None)]
 public partial class FaultRecord
 {
@@ -304,15 +304,15 @@ public partial class FaultRecord
 
     /// <summary>根据发生事件幂等键查找</summary>
     /// <param name="eventKey">发生事件幂等键</param>
-    /// <returns>实体列表</returns>
-    public static IList<FaultRecord> FindAllByEventKey(String eventKey)
+    /// <returns>实体对象</returns>
+    public static FaultRecord FindByEventKey(String eventKey)
     {
-        if (eventKey.IsNullOrEmpty()) return [];
+        if (eventKey.IsNullOrEmpty()) return null;
 
         // 实体缓存
-        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.FindAll(e => e.EventKey.EqualIgnoreCase(eventKey));
+        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.Find(e => e.EventKey.EqualIgnoreCase(eventKey));
 
-        return FindAll(_.EventKey == eventKey);
+        return Find(_.EventKey == eventKey);
     }
     #endregion
 

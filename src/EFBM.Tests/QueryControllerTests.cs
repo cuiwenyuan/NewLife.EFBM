@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using System.Security.Claims;
 using EFBM.Core;
 using EFBM.Web.Controllers;
 using EFBM.Web.Models;
@@ -55,6 +56,19 @@ public sealed class QueryControllerTests
         Assert.Contains("QueryApiKey", Body(result).Message);
     }
 
+    [Fact(DisplayName = "查询接口_未配密钥但已认证后台主体_放行返回200")]
+    public async Task NoKeyButAuthenticatedUser_IsAllowed()
+    {
+        var controller = Create(new EfbmOptions { RedisEnabled = false });
+        // 该端点标了 AllowAnonymous，授权过滤器不执行；登录态需靠已认证主体自行判定
+        controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin")], "Test"));
+
+        var result = await controller.GetDevices(null, null, null, null, null);
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal(0, Body(result).Code);
+    }
+
     [Fact(DisplayName = "查询接口_配密钥且正确_返回成功响应")]
     public async Task CorrectKey_ReturnsOk()
     {
@@ -97,8 +111,8 @@ public sealed class QueryControllerTests
         Assert.Contains("白名单", Body(result).Message);
     }
 
-    [Fact(DisplayName = "查询接口_可信反代取XForwardedFor首段判定白名单")]
-    public async Task TrustedProxy_UsesFirstForwardedIp()
+    [Fact(DisplayName = "查询接口_可信反代取XForwardedFor最右可信跳判定白名单")]
+    public async Task TrustedProxy_UsesLastForwardedIp()
     {
         var options = new EfbmOptions
         {
@@ -108,10 +122,15 @@ public sealed class QueryControllerTests
             TrustForwardedHeaders = true,
         };
 
-        var result = await Create(options, remoteIp: "127.0.0.1", queryKey: options.QueryApiKey, forwardedFor: "10.1.2.3, 192.168.1.1")
+        // 最右侧 10.1.2.3 是可信代理追加的真实来源；左侧 192.168.1.1 是客户端伪造段
+        var allowed = await Create(options, remoteIp: "127.0.0.1", queryKey: options.QueryApiKey, forwardedFor: "192.168.1.1, 10.1.2.3")
+            .GetDevices(null, null, null, null, null);
+        // 客户端伪造一个白名单内地址放左侧、真实来源放右侧：必须按最右侧拒绝，不能被绕过
+        var spoofed = await Create(options, remoteIp: "127.0.0.1", queryKey: options.QueryApiKey, forwardedFor: "10.1.2.3, 192.168.1.1")
             .GetDevices(null, null, null, null, null);
 
-        Assert.Equal(200, result.StatusCode);
+        Assert.Equal(200, allowed.StatusCode);
+        Assert.Equal(403, spoofed.StatusCode);
     }
 
     [Fact(DisplayName = "查询接口_不可信反代忽略伪造XForwardedFor_按RemoteIp判定")]

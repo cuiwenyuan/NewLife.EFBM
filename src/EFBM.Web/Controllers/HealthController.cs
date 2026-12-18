@@ -207,6 +207,11 @@ public class HealthController : ControllerBase
             Device.FindCount(null, null, null, 0, 1);
             ok = true;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 请求被取消不是数据库故障：直接向上传播，绝不写进 5 秒缓存把后续健康检查也误判降级
+            throw;
+        }
         catch (Exception ex)
         {
             ok = false;
@@ -240,6 +245,11 @@ public class HealthController : ControllerBase
         {
             cancellationToken.ThrowIfCancellationRequested();
             pending = LocalQueueFallback.FindCount(LocalQueueFallback._.RequeuedAt == EfbmDefaults.UnrequeuedAt, null, null, 0, 0);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 同上：取消不缓存、不当作兜底表读取失败
+            throw;
         }
         catch (Exception ex)
         {

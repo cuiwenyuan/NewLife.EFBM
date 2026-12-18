@@ -231,9 +231,10 @@ public class AlertRulesTests
         Assert.Contains("D1|box|100", item.Detail);
     }
 
-    [Theory(DisplayName = "告警构造_4xx 为 Warning 5xx 为 Critical")]
-    [InlineData(401, AlertLevel.Warning)]
-    [InlineData(403, AlertLevel.Warning)]
+    [Theory(DisplayName = "告警构造_请求被拒4xx与5xx均为 Critical")]
+    [InlineData(400, AlertLevel.Critical)]
+    [InlineData(401, AlertLevel.Critical)]
+    [InlineData(403, AlertLevel.Critical)]
     [InlineData(503, AlertLevel.Critical)]
     public void Reject_Level(Int32 status, AlertLevel expected)
     {

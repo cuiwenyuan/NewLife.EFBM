@@ -35,6 +35,13 @@ public sealed class ExposureAllowlistTests
     [InlineData("/Efbm/../web.config")]
     [InlineData("/metrics")]
     [InlineData("/elmah.axd")]
+    [InlineData("/api/eventsX")]
+    [InlineData("/api/queryX/stream")]
+    [InlineData("/AdminX")]
+    [InlineData("/EfbmX/Device")]
+    [InlineData("/healthz")]
+    [InlineData("/assetsX/a")]
+    [InlineData("/ContentX/a")]
     public void Denied(String path) => Assert.False(ExposureAllowlistMiddleware.IsAllowed(path), $"{path} 应被拦下");
 
     [Fact(DisplayName = "暴露面_清单可读出来便于启动日志核对")]

@@ -38,7 +38,8 @@ public static class EfbmDefaults
     public const String AppSecretHeader = "X-App-Secret";
 
     /// <summary>当前字段字典 / 解析器版本，见《Doc/上报字段字典.md》。</summary>
-    public const String ParseVersion = "1.0";
+    /// <remarks>1.1：登记并固化 <c>boxType</c>（2026-11-13 固化演练，2026-12-16 补齐解析与落列）。</remarks>
+    public const String ParseVersion = "1.1";
 
     /// <summary>消费者默认攒批条数。</summary>
     public const Int32 BatchSize = 200;
@@ -63,6 +64,9 @@ public static class EfbmDefaults
 
     /// <summary>消费者单条消息的默认重试上限；超过后先写死信表再确认。</summary>
     public const Int32 ConsumerMaxRetry = 5;
+
+    /// <summary>消费失败后的首次重试退避（毫秒），按重试次数指数递增并封顶 30 秒。</summary>
+    public const Int32 ConsumerRetryBaseDelayMs = 500;
 
     /// <summary>请求日志默认目录（相对宿主内容根目录）。</summary>
     public const String RequestLogDirectory = "logs/api";

@@ -100,12 +100,13 @@ public class EventsControllerTests
         Assert.Single(queue.Added);
     }
 
-    [Fact(DisplayName = "端点_可信反代_来源IP取X-Forwarded-For首段")]
-    public async Task Post_ForwardedFor_UsesFirstIp()
+    [Fact(DisplayName = "端点_可信反代_来源IP取X-Forwarded-For最右可信跳")]
+    public async Task Post_ForwardedFor_UsesLastIp()
     {
         var (controller, queue, _) = Create();
         Fill(controller);
-        controller.Request.Headers["X-Forwarded-For"] = "203.0.113.7, 10.0.0.1";
+        // 最右侧才是最近可信代写写入的真实来源；左侧是客户端可伪造的段
+        controller.Request.Headers["X-Forwarded-For"] = "10.0.0.1, 203.0.113.7";
 
         await controller.Post(CancellationToken.None);
 
@@ -194,5 +195,40 @@ public class EventsControllerTests
         var entry = Assert.Single(log.Entries);
         Assert.Equal(400, entry.StatusCode);
         Assert.Contains("omitted", entry.RawJson);
+    }
+
+    [Fact(DisplayName = "端点_声明ContentLength超限_不读流直接400并留占位日志")]
+    public async Task Post_DeclaredContentLengthTooLarge_RejectsBeforeReading()
+    {
+        var log = new FakeRequestLog();
+        var (controller, queue, _) = Create(new EfbmOptions { MaxBodyBytes = 16 }, log);
+        Fill(controller);
+        // 客户端先声明 Content-Length：预检分支直接拒绝，不进入流式读取
+        controller.Request.ContentLength = 1_000_000;
+
+        var result = await controller.Post(CancellationToken.None);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Empty(queue.Added);
+        var entry = Assert.Single(log.Entries);
+        Assert.Equal(400, entry.StatusCode);
+        Assert.Equal("<omitted:1000000 bytes>", entry.RawJson);
+    }
+
+    [Fact(DisplayName = "端点_来源IP不在白名单_返回403且日志状态码同为403")]
+    public async Task Post_SourceIpDenied_Logs403()
+    {
+        var log = new FakeRequestLog();
+        var (controller, queue, _) = Create(new EfbmOptions { AllowedIps = "10.0.0.0/8" }, log);
+        Fill(controller);
+
+        var result = await controller.Post(CancellationToken.None);
+
+        Assert.Equal(403, result.StatusCode);
+        Assert.Empty(queue.Added);
+        var entry = Assert.Single(log.Entries);
+        Assert.Equal(403, entry.StatusCode);
+        Assert.Equal(403, entry.Code);
+        Assert.Equal(Piece, entry.RawJson);   // 被拒请求保留完整原文供人工核验
     }
 }

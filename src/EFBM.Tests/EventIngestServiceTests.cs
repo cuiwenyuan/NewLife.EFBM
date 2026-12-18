@@ -218,6 +218,22 @@ public class EventIngestServiceTests
         Assert.Equal(200, f.Log.Entries[0].StatusCode);
     }
 
+    [Fact(DisplayName = "入流_503升级为日志兜底_保留解析告警不回退为空")]
+    public async Task BothDown_UpgradedToLog_KeepsParseWarning()
+    {
+        var f = new Fixture();
+        f.Queue.ThrowOnAdd = true;
+        f.Fallback.ThrowOnSave = true;
+        var raw = Piece.Replace("\"completedQty\":1}", "\"completedQty\":1,\"unknownX\":1}");
+
+        var result = await f.Service.IngestAsync(Fixture.Request(raw));
+
+        Assert.Equal(200, result.StatusCode);
+        Assert.Equal("accepted-by-log", result.Message);
+        Assert.Contains(ParseWarnings.UnknownField, result.ParseWarning);
+        Assert.Contains(ParseWarnings.UnknownField, f.Log.Entries[0].ParseWarning);
+    }
+
     [Fact(DisplayName = "入流_队列兜底日志全部失效_才返回503且三个原因齐全")]
     public async Task AllDown_Returns503WithEveryReason()
     {

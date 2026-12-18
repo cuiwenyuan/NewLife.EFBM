@@ -140,6 +140,7 @@
         <Index Columns="Event,ReceivedAt" />
         <Index Columns="StreamId" />
         <Index Columns="ProcessStatus,HandleStatus,ReceivedAt" />
+        <Index Columns="ReceivedAt" />
       </Indexes>
     </Table>
     <Table Name="ProductionRecord" Description="逐件完成明细">
@@ -232,7 +233,7 @@
         <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
-        <Index Columns="EventKey" />
+        <Index Columns="EventKey" Unique="True" />
         <Index Columns="DeviceId,EventTime" />
       </Indexes>
     </Table>
@@ -264,7 +265,7 @@
       <Indexes>
         <Index Columns="DeviceId,OccurredAt" />
         <Index Columns="Status" />
-        <Index Columns="EventKey" />
+        <Index Columns="EventKey" Unique="True" />
       </Indexes>
     </Table>
     <Table Name="DeadLetter" Description="死信消息">
@@ -293,7 +294,7 @@
         <Column Name="UpdateIP" DataType="String" Nullable="False" DefaultValue="''" Description="更新地址" Category="扩展" />
       </Columns>
       <Indexes>
-        <Index Columns="MessageId" />
+        <Index Columns="MessageId" Unique="True" />
         <Index Columns="ReplayStatus,CreateTime" />
       </Indexes>
     </Table>

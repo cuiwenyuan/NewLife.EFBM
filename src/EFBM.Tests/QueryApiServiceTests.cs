@@ -65,6 +65,24 @@ public sealed class QueryApiServiceTests
         Assert.Equal(0, inverted.Total);
     }
 
+    [Fact(DisplayName = "明细查询_本地时间入参按UTC归一化后匹配UTC列")]
+    public async Task Production_LocalTimeRange_IsNormalizedToUtc()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var orderId = $"WO-TZ-{tag}";
+        var local = new DateTime(2022, 4, 1, 10, 0, 0, DateTimeKind.Local);
+        SeedRecord(orderId, "FBOX-TZ", 1, local.ToUniversalTime());
+
+        var page = await _service.QueryProductionAsync(new ProductionQuery
+        {
+            OrderId = orderId,
+            From = new DateTime(2022, 4, 1, 9, 0, 0, DateTimeKind.Local),
+            To = new DateTime(2022, 4, 1, 11, 0, 0, DateTimeKind.Local),
+        });
+
+        Assert.Equal(1, page.Total);
+    }
+
     [Fact(DisplayName = "设备查询_不存在的设备返回 null")]
     public async Task Device_Missing()
     {

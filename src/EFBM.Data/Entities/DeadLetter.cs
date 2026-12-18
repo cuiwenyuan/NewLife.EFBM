@@ -17,7 +17,7 @@ namespace EFBM.Data.Entities;
 [Serializable]
 [DataObject]
 [Description("死信消息")]
-[BindIndex("IX_DeadLetter_MessageId", false, "MessageId")]
+[BindIndex("IU_DeadLetter_MessageId", true, "MessageId")]
 [BindIndex("IX_DeadLetter_ReplayStatus_CreateTime", false, "ReplayStatus,CreateTime")]
 [BindTable("DeadLetter", Description = "死信消息", ConnName = "EFBM", DbType = DatabaseType.None)]
 public partial class DeadLetter
@@ -290,15 +290,18 @@ public partial class DeadLetter
 
     /// <summary>根据消息追踪ID查找</summary>
     /// <param name="messageId">消息追踪ID</param>
-    /// <returns>实体列表</returns>
-    public static IList<DeadLetter> FindAllByMessageId(String messageId)
+    /// <returns>实体对象</returns>
+    public static DeadLetter FindByMessageId(String messageId)
     {
-        if (messageId.IsNullOrEmpty()) return [];
+        if (messageId.IsNullOrEmpty()) return null;
 
         // 实体缓存
-        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.FindAll(e => e.MessageId.EqualIgnoreCase(messageId));
+        if (Meta.Session.Count < MaxCacheCount) return Meta.Cache.Find(e => e.MessageId.EqualIgnoreCase(messageId));
 
-        return FindAll(_.MessageId == messageId);
+        // 单对象缓存
+        return Meta.SingleCache.GetItemWithSlaveKey(messageId) as DeadLetter;
+
+        //return Find(_.MessageId == messageId);
     }
     #endregion
 

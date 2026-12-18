@@ -284,10 +284,12 @@ public sealed class EventQueryService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
-        var exp = BuildExpression(query);
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        var exp = BuildExpression(query, from, to);
 
         // 时间区间倒挂属于调用方错误，直接返回空集，不把 SQL 交给数据库去解释
-        if (query.From.HasValue && query.To.HasValue && query.From > query.To)
+        if (from.HasValue && to.HasValue && from > to)
             return Task.FromResult(PagedResult<EventRawItem>.Empty(page, size));
 
         var total = DeviceEventRaw.FindCount(exp, null, null, 0, 0);
@@ -338,16 +340,18 @@ public sealed class EventQueryService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
 
-        if (query.From.HasValue && query.To.HasValue && query.From > query.To)
+        if (from.HasValue && to.HasValue && from > to)
             return Task.FromResult(PagedResult<DeadLetterItem>.Empty(page, size));
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.EventKey) ? null : DeadLetter._.EventKey == query.EventKey.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.MessageId) ? null : DeadLetter._.MessageId == query.MessageId.Trim());
         exp = And(exp, query.ReplayStatus.HasValue ? DeadLetter._.ReplayStatus == query.ReplayStatus.Value : null);
-        exp = And(exp, query.From.HasValue ? DeadLetter._.CreateTime >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? DeadLetter._.CreateTime <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? DeadLetter._.CreateTime >= from.Value : null);
+        exp = And(exp, to.HasValue ? DeadLetter._.CreateTime <= to.Value : null);
 
         var total = DeadLetter.FindCount(exp, null, null, 0, 0);
         if (total <= 0) return Task.FromResult(PagedResult<DeadLetterItem>.Empty(page, size));
@@ -374,7 +378,7 @@ public sealed class EventQueryService
     }
 
     /// <summary>把过滤条件组合成 XCode 表达式；全部为空时返回 <c>null</c>（不限）。</summary>
-    private static Expression BuildExpression(EventQuery query)
+    private static Expression BuildExpression(EventQuery query, DateTime? from, DateTime? to)
     {
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : DeviceEventRaw._.DeviceId == query.DeviceId.Trim());
@@ -382,8 +386,8 @@ public sealed class EventQueryService
         exp = And(exp, String.IsNullOrWhiteSpace(query.EventKey) ? null : DeviceEventRaw._.EventKey == query.EventKey.Trim());
         exp = And(exp, query.ProcessStatus.HasValue ? DeviceEventRaw._.ProcessStatus == query.ProcessStatus.Value : null);
         exp = And(exp, query.HandleStatus.HasValue ? DeviceEventRaw._.HandleStatus == query.HandleStatus.Value : null);
-        exp = And(exp, query.From.HasValue ? DeviceEventRaw._.ReceivedAt >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? DeviceEventRaw._.ReceivedAt <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? DeviceEventRaw._.ReceivedAt >= from.Value : null);
+        exp = And(exp, to.HasValue ? DeviceEventRaw._.ReceivedAt <= to.Value : null);
         exp = And(exp, String.IsNullOrWhiteSpace(query.Keyword) ? null : DeviceEventRaw._.RawJson.Contains(query.Keyword.Trim()));
         return exp;
     }
@@ -562,6 +566,8 @@ public sealed class EventReplayService
     /// <returns>批量重放结果。</returns>
     public async Task<ReplayRangeResult> ReplayRangeAsync(DateTime from, DateTime to, Int32 limit, String operatorName, CancellationToken cancellationToken = default)
     {
+        from = EfbmTime.EnsureUtc(from);
+        to = EfbmTime.EnsureUtc(to);
         if (from > to) return ReplayRangeResult.Blocked("from 不能晚于 to");
 
         var blocked = CheckEnabled();

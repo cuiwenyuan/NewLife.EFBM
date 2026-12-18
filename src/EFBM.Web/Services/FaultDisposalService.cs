@@ -86,7 +86,8 @@ public sealed class FaultDisposalService
     public Task<FaultRecord> GetAsync(Int64 id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(id <= 0 ? null : FaultRecord.FindById(id));
+        // 表达式直查绕开 FindById 实体缓存，避免读到设备恢复前的旧快照
+        return Task.FromResult(id <= 0 ? null : FaultRecord.Find(FaultRecord._.Id == id));
     }
 
     /// <summary>手动关闭一条故障。</summary>
@@ -102,7 +103,7 @@ public sealed class FaultDisposalService
         if (id <= 0) return Task.FromResult(FaultCloseResult.Fail("故障 ID 必须大于 0"));
         if (String.IsNullOrWhiteSpace(remark)) return Task.FromResult(FaultCloseResult.Fail("必须填写关闭原因（写进审计日志）"));
 
-        var entity = FaultRecord.FindById(id);
+        var entity = FaultRecord.Find(FaultRecord._.Id == id);
         if (entity == null) return Task.FromResult(FaultCloseResult.Fail("故障记录不存在"));
 
         switch (entity.Status)
@@ -113,10 +114,17 @@ public sealed class FaultDisposalService
                 return Task.FromResult(FaultCloseResult.Fail("该故障已手动关闭，请勿重复操作"));
         }
 
-        entity.Status = StatusClosed;
         // 与设备上报的清除时间保持同一口径：列注释明确是 UTC
-        entity.ClearedAt = DateTime.UtcNow;
-        entity.Update();
+        var closedAt = DateTime.UtcNow;
+        // 条件更新：仅当仍是未清除（Status=0）时关闭，避免与设备恢复事件并发时互相覆盖
+        var affected = EntitySql.Execute(
+            "Update FaultRecord Set Status=@s, ClearedAt=@t Where Id=@id And Status=@open",
+            ("s", StatusClosed), ("t", closedAt), ("id", id), ("open", StatusOpen));
+        if (affected == 0)
+            return Task.FromResult(FaultCloseResult.Fail("故障状态已变化（设备可能刚上报恢复），请刷新后重试"));
+
+        entity.Status = StatusClosed;
+        entity.ClearedAt = closedAt;
 
         XTrace.WriteLine("后台手动关闭故障：id={0} deviceId={1} occurredAt={2:yyyy-MM-dd HH:mm:ss} 操作人={3} 原因={4}",
             entity.Id, entity.DeviceId, entity.OccurredAt, operatorName, remark);

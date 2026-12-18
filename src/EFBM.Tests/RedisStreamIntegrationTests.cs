@@ -323,4 +323,37 @@ public sealed class RedisStreamIntegrationTests
             RemoveKey(key);
         }
     }
+
+    [RedisFact(DisplayName = "Redis集成_PEL未满额_同一轮补读新消息不被旧消息饿死")]
+    public async Task Take_PendingNotFull_AlsoReadsNewMessages()
+    {
+        var key = NewKey();
+        var (queue, options) = CreateQueue(key, EfbmDefaults.PersistGroup);
+
+        try
+        {
+            // 第一条消息被取出但不确认，留在当前消费者的 PEL 里
+            var first = CreateMessage();
+            await queue.AddAsync(first);
+            var taken1 = await queue.TakeAsync(options.PersistGroup, "consumer-a", 1);
+            Assert.Single(taken1);
+
+            // 新消息到达：PEL 里有 1 条未确认，但批量容量还有余，应同时返回旧消息 + 新消息
+            var second = CreateMessage();
+            await queue.AddAsync(second);
+            var taken2 = await queue.TakeAsync(options.PersistGroup, "consumer-a", 10);
+            Assert.Equal(2, taken2.Count);
+            Assert.Equal(first.EventKey, taken2[0].Message.EventKey);
+            Assert.Equal(second.EventKey, taken2[1].Message.EventKey);
+            Assert.Equal(new[] { taken1[0].StreamId, taken2[1].StreamId }, taken2.Select(e => e.StreamId).ToArray());
+
+            await queue.AckAsync(options.PersistGroup, taken1[0].StreamId);
+            await queue.AckAsync(options.PersistGroup, taken2[1].StreamId);
+        }
+        finally
+        {
+            queue.Dispose();
+            RemoveKey(key);
+        }
+    }
 }

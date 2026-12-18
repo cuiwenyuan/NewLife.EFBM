@@ -1,5 +1,7 @@
 namespace EFBM.Core;
 
+using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -103,12 +105,13 @@ public sealed class RequestLogEntry
     /// <returns>单行、无换行的 JSON 文本。</returns>
     public String ToJson(Boolean includeRaw = true)
     {
-        using var stream = new MemoryStream(512);
+        // 直接用 ArrayBufferWriter 承接 UTF-8 字节，省掉 MemoryStream 扩容 + ToArray 两次多余拷贝
+        var buffer = new ArrayBufferWriter<Byte>(512);
         // 日志是给人看也给 grep 用的：不转义中文与引号（\u5931 这类编码没法排查），控制字符仍按 JSON 规则转义
-        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
             writer.WriteStartObject();
-            writer.WriteString("ts", ReceivedAt.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ"));
+            writer.WriteString("ts", ReceivedAt.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
             Write(writer, "trace", TraceId);
             Write(writer, "method", Method);
             Write(writer, "path", Path);
@@ -134,7 +137,7 @@ public sealed class RequestLogEntry
             writer.WriteEndObject();
         }
 
-        return Encoding.UTF8.GetString(stream.ToArray());
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     /// <summary>写入非空字符串字段；空值直接省略，避免日志里满屏 <c>null</c>。</summary>

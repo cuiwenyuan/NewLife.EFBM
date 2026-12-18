@@ -55,13 +55,26 @@ public sealed class DeviceCredentialStore : IDeviceCredentialStore
 
     /// <summary>使某个 AppKey 的缓存立即失效；后台发放 / 重置 / 停用凭据时调用。</summary>
     /// <param name="appKey">要失效的 AppKey。</param>
+    /// <remarks>同时清理 XCode 实体缓存，否则 <c>FindByAppKey</c> 仍会从旧实体缓存里取到变更前的行。</remarks>
     public void Invalidate(String appKey)
     {
         if (!String.IsNullOrEmpty(appKey)) _cache.TryRemove(appKey, out _);
+        ClearEntityCaches();
     }
 
-    /// <summary>清空全部凭据缓存。</summary>
-    public void Clear() => _cache.Clear();
+    /// <summary>清空全部凭据缓存（含 XCode 实体缓存）；凭据新增 / 删除后调用。</summary>
+    public void Clear()
+    {
+        _cache.Clear();
+        ClearEntityCaches();
+    }
+
+    /// <summary>清理 XCode 层的实体缓存与单对象缓存，确保下次查询回源数据库。</summary>
+    private static void ClearEntityCaches()
+    {
+        AppCredential.Meta.Cache.Clear("凭据变更", true);
+        AppCredential.Meta.SingleCache.Clear("凭据变更");
+    }
 
     /// <summary>把 XCode 实体投影为接入层只读视图，避免把实体类型泄漏到 Core。</summary>
     /// <param name="entity">凭据实体。</param>

@@ -167,6 +167,8 @@ public sealed class EventIngestService
         var final = upgraded
             ? IngestResult.Accepted(result.StreamMessage, false, false, result.Warning, true)
             : result;
+        // 503 升级为 accepted-by-log 时重建了结果对象，必须把解析告警一并带过去，不能丢
+        if (upgraded) final.ParseWarning = result.ParseWarning;
 
         Boolean logged;
         try

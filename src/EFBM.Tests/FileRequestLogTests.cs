@@ -163,4 +163,40 @@ public class FileRequestLogTests
 
         Directory.Delete(dir, true);
     }
+
+    [Fact(DisplayName = "请求日志_并发批量写入_一行一条不交错不丢")]
+    public async Task ConcurrentWrites_AreBatchedAndNeverInterleaved()
+    {
+        const Int32 writers = 8;
+        const Int32 perWriter = 25;
+        var dir = NewDirectory();
+
+        using (var log = new FileRequestLog(new RequestLogOptions { Directory = dir, FlushToDisk = false }, Path.GetTempPath()))
+        {
+            var tasks = Enumerable.Range(0, writers).Select(w => Task.Run(async () =>
+            {
+                for (var i = 0; i < perWriter; i++) Assert.True(await log.WriteAsync(Entry($"payload-{w}-{i}")));
+            }));
+            await Task.WhenAll(tasks);
+
+            var status = log.GetStatus();
+            Assert.Equal(writers * perWriter, status.Written);
+            Assert.Equal(0, status.Failed);
+        }
+
+        var file = Assert.Single(Directory.GetFiles(dir, "api-*.log"));
+        var lines = File.ReadAllLines(file, Encoding.UTF8);
+        Assert.Equal(writers * perWriter, lines.Length);
+
+        // 每行都能独立解析成完整 JSON：合并刷盘时没有把两条拼到同一行，也没有截断
+        var seen = new HashSet<String>();
+        foreach (var line in lines)
+        {
+            using var doc = JsonDocument.Parse(line);
+            seen.Add(doc.RootElement.GetProperty("raw").GetString()!);
+        }
+
+        Assert.Equal(writers * perWriter, seen.Count);
+        Directory.Delete(dir, true);
+    }
 }

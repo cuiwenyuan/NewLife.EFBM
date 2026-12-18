@@ -23,6 +23,9 @@ public class EventEnvelope
     /// <summary><c>data</c> 节点原文；无 <c>data</c> 时为空字符串。</summary>
     public String DataJson { get; set; }
 
+    /// <summary>已固化的 <c>data.boxType</c> 原值（箱型）；仅 <c>ORDER_COMPLETED</c> 解析，未提供时为 <c>null</c>。</summary>
+    public String BoxType { get; set; }
+
     /// <summary>未识别字段的 JSON 对象（来自 <c>data</c>），字段固化前的临时载体。</summary>
     public String ExtJson { get; set; }
 

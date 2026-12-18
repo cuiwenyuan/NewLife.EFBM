@@ -24,6 +24,10 @@ public sealed class PersistConsumerService : BackgroundService
     private readonly String _consumerName;
     private readonly ConcurrentDictionary<String, Int32> _retries = new();
 
+    // 失败消息的下次可重试时间（UTC）：只由消费主循环读写，不加锁。
+    // 退避期间消息仍留在 PEL，但本轮不重复处理，并让队列补读新消息，避免旧失败消息把新消息饿死。
+    private readonly Dictionary<String, DateTime> _retryAfter = new(StringComparer.Ordinal);
+
     /// <summary>构造落库消费者。</summary>
     /// <param name="options">EFBM 配置节。</param>
     /// <param name="queue">共享上报流。</param>
@@ -89,9 +93,33 @@ public sealed class PersistConsumerService : BackgroundService
                     continue;
                 }
 
-                _state.MarkTake(messages.Count);
-
+                // 过滤仍在退避期的消息：它们留在 PEL 不确认，但本轮不重复处理，避免瞬时故障在毫秒内烧完重试次数
+                var now = DateTime.UtcNow;
+                var due = new List<QueueMessage>(messages.Count);
+                DateTime? earliest = null;
                 foreach (var message in messages)
+                {
+                    if (_retryAfter.TryGetValue(message.StreamId, out var after) && after > now)
+                    {
+                        if (earliest == null || after < earliest) earliest = after;
+                        continue;
+                    }
+
+                    due.Add(message);
+                }
+
+                if (due.Count == 0)
+                {
+                    // 本轮取到的全是退避中的消息：最多等 1 秒再取，既不空转也不让新消息被长退避拖住
+                    var waitMs = earliest.HasValue ? (Int32)Math.Ceiling((earliest.Value - now).TotalMilliseconds) : _options.BatchIntervalMs;
+                    if (waitMs > 1000) waitMs = 1000;
+                    await DelayAsync(waitMs, stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                _state.MarkTake(due.Count);
+
+                foreach (var message in due)
                 {
                     if (stoppingToken.IsCancellationRequested) break;
                     await HandleOneAsync(message, stoppingToken).ConfigureAwait(false);
@@ -146,6 +174,7 @@ public sealed class PersistConsumerService : BackgroundService
                 await _queue.AckAsync(_options.PersistGroup, message.StreamId, cancellationToken).ConfigureAwait(false);
                 // 仅当该消息此前进过重试（_retries 里有记录）才抵消重试计数，避免 retrying 被错误递减为负
                 if (_retries.TryRemove(message.StreamId, out _)) _state.MarkRetryResolved();
+                _retryAfter.Remove(message.StreamId);
                 _state.MarkAck();
                 _state.MarkPersisted(outcome);
             }
@@ -154,13 +183,15 @@ public sealed class PersistConsumerService : BackgroundService
         {
             var count = _retries.AddOrUpdate(message.StreamId, 1, (_, old) => old + 1);
             var error = $"{ex.GetType().Name}: {ex.Message}";
-            _state.MarkFailed($"streamId={message.StreamId} retry={count} {error}");
+            _state.MarkFailed($"streamId={message.StreamId} retry={count} {error}", count == 1);
 
             if (count < _options.ConsumerMaxRetry)
             {
-                // 不 Ack：留在 PEL，下一轮 Take 先读 PEL 重投
-                XTrace.WriteLine("消费失败待重投 streamId={0} retry={1}/{2}: {3}",
-                    message.StreamId, count, _options.ConsumerMaxRetry, error);
+                // 不 Ack：留在 PEL，按指数退避后再重投（避免毫秒级连续失败直接把瞬时故障烧成死信）
+                var delayMs = RetryDelayMs(count);
+                _retryAfter[message.StreamId] = DateTime.UtcNow.AddMilliseconds(delayMs);
+                XTrace.WriteLine("消费失败待重投 streamId={0} retry={1}/{2} backoff={3}ms: {4}",
+                    message.StreamId, count, _options.ConsumerMaxRetry, delayMs, error);
                 return;
             }
 
@@ -170,6 +201,7 @@ public sealed class PersistConsumerService : BackgroundService
                 await _persist.DeadLetterAsync(message.Message, message.StreamId, count, error, cancellationToken).ConfigureAwait(false);
                 await _queue.AckAsync(_options.PersistGroup, message.StreamId, cancellationToken).ConfigureAwait(false);
                 if (_retries.TryRemove(message.StreamId, out _)) _state.MarkRetryResolved();
+                _retryAfter.Remove(message.StreamId);
                 _state.MarkAck();
                 _state.MarkPersisted(PersistOutcome.DeadLettered);
 
@@ -184,11 +216,24 @@ public sealed class PersistConsumerService : BackgroundService
             }
             catch (Exception deadLetterEx)
             {
-                // 死信写不进去：不确认，下一轮继续尝试（重试计数继续上涨但不再 Ack，直到死信成功）
+                // 死信写不进去：不确认，按退避继续尝试（重试计数继续上涨但不再 Ack，直到死信成功）
+                _retryAfter[message.StreamId] = DateTime.UtcNow.AddMilliseconds(RetryDelayMs(count));
                 XTrace.WriteLine("死信写入失败，消息保持未确认 streamId={0}: {1}: {2}",
                     message.StreamId, deadLetterEx.GetType().Name, deadLetterEx.Message);
             }
         }
+    }
+
+    /// <summary>按重试次数计算指数退避毫秒数（base、2×base、4×base……上限 30 秒）。</summary>
+    /// <param name="retryCount">第几次失败，从 1 开始。</param>
+    /// <returns>下次重试前需等待的毫秒数。</returns>
+    private Int32 RetryDelayMs(Int32 retryCount)
+    {
+        var baseMs = _options.ConsumerRetryBaseDelayMs;
+        if (baseMs <= 0) return 1;
+        var shift = Math.Min(Math.Max(0, retryCount - 1), 6);
+        var ms = (Int64)baseMs << shift;
+        return (Int32)Math.Min(ms, 30_000);
     }
 
     /// <summary>可取消的延迟；停机时立刻醒来。</summary>

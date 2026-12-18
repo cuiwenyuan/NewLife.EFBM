@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using EFBM.Core;
 using EFBM.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using NewLife.Cube;
@@ -74,6 +75,8 @@ public class EventMaintenanceController : EfbmAdminController
     public async Task<ActionResult> ReplayRange(DateTime from, DateTime to, Int32 limit, CancellationToken cancellationToken)
     {
         if (from <= DateTime.MinValue || to <= DateTime.MinValue) return Json(400, "起止时间必填");
+        from = EfbmTime.EnsureUtc(from);
+        to = EfbmTime.EnsureUtc(to);
         if (from > to) return Json(400, "起始时间不能晚于结束时间");
         if (!Confirmed("ReplayRange")) return Json(400, ConfirmHint("按范围批量重放"));
 
@@ -113,6 +116,7 @@ public class EventMaintenanceController : EfbmAdminController
     public async Task<ActionResult> Mark(Int64 id, Int32 status, String remark, CancellationToken cancellationToken)
     {
         if (id <= 0) return Json(400, "报文 ID 必须大于 0");
+        if (!Confirmed("Mark")) return Json(400, ConfirmHint("标记处理状态"));
 
         var ok = await _replay.MarkAsync(id, status, remark, OperatorName, cancellationToken);
         AdminAudit.Write(this, "标记处理状态", ok, ok ? $"状态 {status}，备注 {remark}" : "报文不存在", id);
@@ -130,6 +134,8 @@ public class EventMaintenanceController : EfbmAdminController
     public async Task<ActionResult> Export(DateTime from, DateTime to, CancellationToken cancellationToken)
     {
         if (from <= DateTime.MinValue || to <= DateTime.MinValue) return Json(400, "起止时间必填");
+        from = EfbmTime.EnsureUtc(from);
+        to = EfbmTime.EnsureUtc(to);
         if (from > to) return Json(400, "起始时间不能晚于结束时间");
 
         var result = await _export.ExportAsync(from, to, OperatorName, cancellationToken);

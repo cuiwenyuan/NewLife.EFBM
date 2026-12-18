@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using EFBM.Core;
 using EFBM.Web.Models;
@@ -63,21 +64,17 @@ public sealed class EventsController : ControllerBase
             XTrace.WriteLine("非法报文已丢弃：请求体 {0} 字节超过上限 {1}", Request.ContentLength, _options.MaxBodyBytes);
 
             // 报文没有读进内存，日志里留占位说明，避免整条记录缺失
-            await WriteRejectedLogAsync(startedAt, $"<omitted:{Request.ContentLength} bytes>", "request too large").ConfigureAwait(false);
+            await WriteRejectedLogAsync(startedAt, $"<omitted:{Request.ContentLength} bytes>", "request too large", 400).ConfigureAwait(false);
             return Reject(400, "request too large");
         }
 
-        String rawJson;
-        using (var reader = new StreamReader(Request.Body, Encoding.UTF8, true, 1024, true))
+        // 分块传输没有 Content-Length，必须在读流阶段计数并随时截断，不能先把超大报文整份读进内存再判断
+        var (rawJson, bodyBytes, tooLarge) = await ReadBodyLimitedAsync(cancellationToken).ConfigureAwait(false);
+        if (tooLarge)
         {
-            rawJson = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        }
+            XTrace.WriteLine("非法报文已丢弃：请求体超过上限 {0} 字节", _options.MaxBodyBytes);
 
-        if (Encoding.UTF8.GetByteCount(rawJson) > _options.MaxBodyBytes)
-        {
-            XTrace.WriteLine("非法报文已丢弃：实际请求体超过上限 {0} 字节", _options.MaxBodyBytes);
-
-            await WriteRejectedLogAsync(startedAt, $"<omitted:{Encoding.UTF8.GetByteCount(rawJson)} bytes>", "request too large").ConfigureAwait(false);
+            await WriteRejectedLogAsync(startedAt, $"<omitted:{bodyBytes} bytes>", "request too large", 400).ConfigureAwait(false);
             return Reject(400, "request too large");
         }
 
@@ -85,10 +82,10 @@ public sealed class EventsController : ControllerBase
 
         // IP 白名单在读体之后校验：被拒的请求也要把原文写进日志，否则「谁被拦了」无从查证
         var sourceIp = ResolveSourceIp();
-        if (!AccessPolicy.IsIpAllowed(sourceIp, AccessPolicy.ParseList(_options.AllowedIps)))
+        if (!AccessPolicy.IsIpAllowedByConfig(sourceIp, _options.AllowedIps))
         {
             XTrace.WriteLine("拒绝来源 IP：{0}（不在 EFBM:AllowedIps 白名单内）", sourceIp);
-            await WriteRejectedLogAsync(startedAt, rawJson, "source ip not allowed").ConfigureAwait(false);
+            await WriteRejectedLogAsync(startedAt, rawJson, "source ip not allowed", 403).ConfigureAwait(false);
             return Reject(403, "source ip not allowed");
         }
 
@@ -120,12 +117,45 @@ public sealed class EventsController : ControllerBase
         return StatusCode(result.StatusCode, ApiResponse.From(result));
     }
 
+    /// <summary>读取请求体并在超过上限时提前截断，避免分块请求把超大报文读进内存。</summary>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>解码后的 JSON 文本、已读字节数、是否超限。</returns>
+    private async Task<(String Json, Int64 Bytes, Boolean TooLarge)> ReadBodyLimitedAsync(CancellationToken cancellationToken)
+    {
+        var maxBytes = Math.Max(0, _options.MaxBodyBytes);
+        using var buffer = new MemoryStream();
+        var chunk = ArrayPool<Byte>.Shared.Rent(8 * 1024);
+        try
+        {
+            while (true)
+            {
+                var read = await Request.Body.ReadAsync(chunk.AsMemory(0, 8 * 1024), cancellationToken).ConfigureAwait(false);
+                if (read <= 0) break;
+
+                var total = buffer.Length + read;
+                if (total > maxBytes) return (null, total, true);
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            var bytes = new ReadOnlySpan<Byte>(buffer.GetBuffer(), 0, (Int32)buffer.Length);
+            // 保留原 StreamReader 的 BOM 识别：UTF-8 BOM 不属于 JSON 文本
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) bytes = bytes[3..];
+            return (Encoding.UTF8.GetString(bytes), buffer.Length, false);
+        }
+        finally
+        {
+            ArrayPool<Byte>.Shared.Return(chunk);
+        }
+    }
+
     /// <summary>为未进入接收服务的拒绝补一条请求日志。</summary>
     /// <param name="receivedAt">接收时间。</param>
     /// <param name="rawJson">原文或其占位说明。</param>
     /// <param name="message">拒绝文案。</param>
+    /// <param name="statusCode">本次拒绝的 HTTP 状态码，必须与返回给设备的状态码一致。</param>
     /// <returns>异步任务。</returns>
-    private async Task WriteRejectedLogAsync(DateTime receivedAt, String rawJson, String message)
+    private async Task WriteRejectedLogAsync(DateTime receivedAt, String rawJson, String message, Int32 statusCode)
     {
         if (_requestLog == null) return;
 
@@ -143,8 +173,8 @@ public sealed class EventsController : ControllerBase
                 SourceIp = ResolveSourceIp(),
                 AuthMode = _options.AuthMode,
                 AppKey = RequestLogEntry.MaskKey(Header(_options.AppKeyHeader)),
-                StatusCode = 400,
-                Code = 400,
+                StatusCode = statusCode,
+                Code = statusCode,
                 Message = message,
                 ElapsedMs = (Int64)(DateTime.UtcNow - receivedAt).TotalMilliseconds,
                 RawJson = rawJson,
@@ -170,18 +200,15 @@ public sealed class EventsController : ControllerBase
     private String Header(String name) =>
         String.IsNullOrEmpty(name) ? null : Request.Headers[name].FirstOrDefault();
 
-    /// <summary>解析来源 IP：可信反代时优先 <c>X-Forwarded-For</c> 首段，否则取 TCP 对端地址。</summary>
+    /// <summary>解析来源 IP：可信反代时取 <c>X-Forwarded-For</c> 最右侧可信跳，否则取 TCP 对端地址。</summary>
     /// <returns>来源 IP 字符串。</returns>
     private String ResolveSourceIp()
     {
         if (_options.TrustForwardedHeaders)
         {
-            var forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            if (!String.IsNullOrEmpty(forwarded))
-            {
-                var first = forwarded.Split(',')[0].Trim();
-                if (first.Length > 0) return first;
-            }
+            // 取最右侧：最右侧由最近的可信代写写入，左侧段可被客户端伪造
+            var forwarded = AccessPolicy.ResolveForwardedIp(Request.Headers["X-Forwarded-For"].FirstOrDefault());
+            if (!String.IsNullOrEmpty(forwarded)) return forwarded;
 
             var realIp = Request.Headers["X-Real-IP"].FirstOrDefault();
             if (!String.IsNullOrWhiteSpace(realIp)) return realIp.Trim();

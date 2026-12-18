@@ -21,24 +21,46 @@ public static class FieldBackfillRunner
         if (serviceProvider == null) throw new ArgumentNullException(nameof(serviceProvider));
 
         var service = serviceProvider.GetRequiredService<FieldBackfillService>();
-        var request = new BackfillRequest
+        var from = days > 0 ? DateTime.UtcNow.AddDays(-days) : (DateTime?)null;
+
+        XTrace.WriteLine("字段回溯回填开始：范围={0}", from.HasValue ? $"最近 {days} 天" : "全部历史");
+
+        // 按 AfterId 游标循环推进直到不再截断：命令行跑完即退出，不应让操作员手工反复执行才能覆盖全量
+        var afterId = 0L;
+        var totalScanned = 0;
+        var totalUpdated = 0;
+        var totalFailed = 0;
+        while (true)
         {
-            From = days > 0 ? DateTime.UtcNow.AddDays(-days) : null,
-            Limit = FieldBackfillService.MaxBatchSize,
-        };
+            var request = new BackfillRequest
+            {
+                From = from,
+                Limit = FieldBackfillService.MaxBatchSize,
+                AfterId = afterId,
+            };
 
-        XTrace.WriteLine("字段回溯回填开始：范围={0}", request.From.HasValue ? $"最近 {days} 天" : "全部历史");
+            var result = await service.BackfillAsync(request, "cli", CancellationToken.None).ConfigureAwait(false);
+            if (!result.Success)
+            {
+                Console.WriteLine($"回填未执行（AfterId={afterId}）：{result.Reason}");
+                return;
+            }
 
-        var result = await service.BackfillAsync(request, "cli", CancellationToken.None).ConfigureAwait(false);
+            totalScanned += result.Scanned;
+            totalUpdated += result.Updated;
+            totalFailed += result.Failed;
 
-        if (!result.Success)
-        {
-            Console.WriteLine($"回填未执行：{result.Reason}");
-            return;
+            if (!result.Truncated) break;
+            if (result.LastId <= afterId)
+            {
+                Console.WriteLine($"回填无法继续推进：AfterId={afterId} 本次扫描 {result.Scanned} 条，请检查数据是否异常。");
+                break;
+            }
+
+            afterId = result.LastId;
+            Console.WriteLine($"本批完成：扫描 {result.Scanned} 条，回填 {result.Updated} 条，失败 {result.Failed} 条；继续 AfterId={afterId}");
         }
 
-        Console.WriteLine($"回填完成：字段={String.Join(",", result.Fields)} 扫描={result.Scanned} 回填={result.Updated} 失败={result.Failed}");
-        if (result.Truncated)
-            Console.WriteLine("本次已达单次上限，可再次执行以继续推进。");
+        Console.WriteLine($"回填完成：扫描 {totalScanned} 条，回填 {totalUpdated} 条，失败 {totalFailed} 条");
     }
 }

@@ -43,6 +43,7 @@ public sealed class EventRawStore : IRawEventStore
             EventTime = record.EventTime == DateTime.MinValue ? DateTime.UtcNow : record.EventTime,
             RawJson = record.RawJson,
             DataJson = record.DataJson,
+            BoxType = record.BoxType,
             ExtJson = record.ExtJson,
             UnknownFields = record.UnknownFields,
             ParseVersion = record.ParseVersion,
@@ -68,37 +69,28 @@ public sealed class EventRawStore : IRawEventStore
         return Task.FromResult(record);
     }
 
-    /// <summary>标记已落库。</summary>
+    /// <summary>标记已落库（单条条件更新，不读整行、不吃实体缓存旧快照）。</summary>
     /// <param name="id">主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>异步任务。</returns>
     public Task MarkPersistedAsync(Int64 id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var entity = DeviceEventRaw.FindById(id);
-        if (entity != null)
-        {
-            entity.ProcessStatus = RawProcessStatus.Persisted;
-            entity.PersistedAt = DateTime.UtcNow;
-            entity.Update();
-        }
+        EntitySql.Execute("Update DeviceEventRaw Set ProcessStatus=@s, PersistedAt=@t Where Id=@id",
+            ("s", RawProcessStatus.Persisted), ("t", DateTime.UtcNow), ("id", id));
 
         return Task.CompletedTask;
     }
 
-    /// <summary>标记死信。</summary>
+    /// <summary>标记死信（单条条件更新，不读整行）。</summary>
     /// <param name="id">主键。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>异步任务。</returns>
     public Task MarkDeadAsync(Int64 id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var entity = DeviceEventRaw.FindById(id);
-        if (entity != null)
-        {
-            entity.ProcessStatus = RawProcessStatus.Dead;
-            entity.Update();
-        }
+        EntitySql.Execute("Update DeviceEventRaw Set ProcessStatus=@s Where Id=@id",
+            ("s", RawProcessStatus.Dead), ("id", id));
 
         return Task.CompletedTask;
     }
@@ -110,12 +102,8 @@ public sealed class EventRawStore : IRawEventStore
     public Task IncrementRepeatAsync(Int64 id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var entity = DeviceEventRaw.FindById(id);
-        if (entity != null)
-        {
-            entity.RepeatCount += 1;
-            entity.Update();
-        }
+        // 数据库内自增：并发重投不会因读改写丢增量
+        EntitySql.Execute("Update DeviceEventRaw Set RepeatCount=RepeatCount+1 Where Id=@id", ("id", id));
 
         return Task.CompletedTask;
     }
@@ -133,6 +121,7 @@ public sealed class EventRawStore : IRawEventStore
         EventTime = entity.EventTime,
         RawJson = entity.RawJson,
         DataJson = entity.DataJson,
+        BoxType = entity.BoxType,
         ExtJson = entity.ExtJson,
         UnknownFields = entity.UnknownFields,
         ParseVersion = entity.ParseVersion,
@@ -145,12 +134,7 @@ public sealed class EventRawStore : IRawEventStore
     };
 
     /// <summary>识别 SQLite / MySQL 的唯一索引冲突，便于编排层走幂等路径。</summary>
-    private static Boolean IsDuplicateKey(Exception ex)
-    {
-        var text = ex.ToString();
-        return text.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase);
-    }
+    private static Boolean IsDuplicateKey(Exception ex) => EntitySql.IsDuplicateKey(ex);
 }
 
 /// <summary><c>DeadLetter</c> 实体实现的死信存储（FR-12）。</summary>
@@ -165,16 +149,23 @@ public sealed class DeadLetterStore : IDeadLetterStore
         if (record == null) throw new ArgumentNullException(nameof(record));
         cancellationToken.ThrowIfCancellationRequested();
 
-        new DeadLetter
+        try
         {
-            MessageId = record.MessageId,
-            StreamId = record.StreamId,
-            EventKey = record.EventKey,
-            RawJson = record.RawJson,
-            RetryCount = record.RetryCount,
-            LastError = record.LastError,
-            ReplayStatus = 0,
-        }.Insert();
+            new DeadLetter
+            {
+                MessageId = record.MessageId,
+                StreamId = record.StreamId,
+                EventKey = record.EventKey,
+                RawJson = record.RawJson,
+                RetryCount = record.RetryCount,
+                LastError = record.LastError,
+                ReplayStatus = 0,
+            }.Insert();
+        }
+        catch (Exception ex) when (EntitySql.IsDuplicateKey(ex))
+        {
+            // 同一条消息已入死信表（死信写入成功但 Ack 前崩溃 → 重投再次超限）：视为已保存，交由调用方 Ack，绝不卡死
+        }
 
         return Task.CompletedTask;
     }
@@ -204,11 +195,20 @@ public sealed class DeviceRegistry : IDeviceRegistry
         if (String.IsNullOrEmpty(deviceId)) return Task.CompletedTask;
         if (eventTimeUtc == DateTime.MinValue) eventTimeUtc = DateTime.UtcNow;
 
-        var entity = Device.FindAll(Device._.DeviceId == deviceId).FirstOrDefault();
-        if (entity == null)
-        {
-            if (!_options.DeviceAutoRegister) return Task.CompletedTask;
+        // 先尝试原子推进：单条条件更新避免多实例读改写互相覆盖
+        var updated = EntitySql.Execute(
+            "Update Device Set LastReportTime=@t Where DeviceId=@id And (LastReportTime Is Null Or LastReportTime < @t)",
+            ("t", eventTimeUtc), ("id", deviceId));
+        if (updated > 0) return Task.CompletedTask;
 
+        // 未更新：要么设备已存在且时间不比本条旧，要么设备还不存在
+        var exists = Device.FindCount(Device._.DeviceId == deviceId, null, null, 0, 1) > 0;
+        if (exists) return Task.CompletedTask;
+
+        if (!_options.DeviceAutoRegister) return Task.CompletedTask;
+
+        try
+        {
             new Device
             {
                 DeviceId = deviceId,
@@ -216,13 +216,13 @@ public sealed class DeviceRegistry : IDeviceRegistry
                 LastReportTime = eventTimeUtc,
                 Enabled = true,
             }.Insert();
-            return Task.CompletedTask;
         }
-
-        if (entity.LastReportTime < eventTimeUtc)
+        catch (Exception ex) when (EntitySql.IsDuplicateKey(ex))
         {
-            entity.LastReportTime = eventTimeUtc;
-            entity.Update();
+            // 并发首报：另一个实例刚登记成功，补一次时间推进即可
+            EntitySql.Execute(
+                "Update Device Set LastReportTime=@t Where DeviceId=@id And (LastReportTime Is Null Or LastReportTime < @t)",
+                ("t", eventTimeUtc), ("id", deviceId));
         }
 
         return Task.CompletedTask;

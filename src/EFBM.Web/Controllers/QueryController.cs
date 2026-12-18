@@ -1,5 +1,6 @@
 using EFBM.Core;
 using EFBM.Web.Models;
+using EFBM.Web.Security;
 using EFBM.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -231,7 +232,7 @@ public sealed class QueryController : ControllerBase
     {
         denied = null;
 
-        if (!AccessPolicy.IsIpAllowed(ResolveSourceIp(), AccessPolicy.ParseList(_options.AllowedIps)))
+        if (!AccessPolicy.IsIpAllowedByConfig(ResolveSourceIp(), _options.AllowedIps))
         {
             denied = Fail(403, "来源 IP 不在白名单内");
             return false;
@@ -250,14 +251,30 @@ public sealed class QueryController : ControllerBase
             return true;
         }
 
-        // 没配密钥时只放行后台登录用户：宁可让外部系统报错，也不裸露生产数据
-        if (ManageProvider.User == null)
+        // 没配密钥时只放行后台登录用户：宁可让外部系统报错，也不裸露生产数据。
+        // 本接口是 [AllowAnonymous]，魔方的授权过滤器不会执行（登录态原本只在过滤器里还原），
+        // 因此自己按 JWT / 已认证主体判断，否则已登录的后台用户在浏览器里调用也会恒 503。
+        if (!IsAdminUser())
         {
             denied = Fail(503, "查询接口未配置访问密钥（EFBM:QueryApiKey），当前仅限后台登录用户调用");
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>判断当前请求是否带有效的后台登录态（会话用户、授权过滤器还原结果或 JWT）。</summary>
+    /// <returns>已登录返回 <c>true</c>。</returns>
+    private Boolean IsAdminUser()
+    {
+        if (ManageProvider.User != null) return true;
+
+        var http = HttpContext;
+        if (http == null) return false;
+        if (http.Items["CurrentUser"] is IUser) return true;
+        if (http.User?.Identity?.IsAuthenticated == true) return true;
+
+        return AuditContextMiddleware.ResolveTokenUser(http) != null;
     }
 
     /// <summary>成功响应。</summary>
@@ -272,18 +289,14 @@ public sealed class QueryController : ControllerBase
     private ObjectResult Fail(Int32 statusCode, String message) =>
         StatusCode(statusCode, new ApiResponse { Code = statusCode, Message = message, Data = null });
 
-    /// <summary>解析来源 IP：可信反代时优先 <c>X-Forwarded-For</c> 首段。</summary>
+    /// <summary>解析来源 IP：可信反代时取 <c>X-Forwarded-For</c> 最右侧可信跳。</summary>
     /// <returns>来源 IP。</returns>
     private String ResolveSourceIp()
     {
         if (_options.TrustForwardedHeaders)
         {
-            var forwarded = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            if (!String.IsNullOrEmpty(forwarded))
-            {
-                var first = forwarded.Split(',')[0].Trim();
-                if (first.Length > 0) return first;
-            }
+            var forwarded = AccessPolicy.ResolveForwardedIp(Request.Headers["X-Forwarded-For"].FirstOrDefault());
+            if (!String.IsNullOrEmpty(forwarded)) return forwarded;
         }
 
         var remote = HttpContext.Connection.RemoteIpAddress;

@@ -49,6 +49,9 @@ public sealed class RawEventRecord
     /// <summary><c>data</c> 节点原文。</summary>
     public String DataJson { get; set; }
 
+    /// <summary>已固化的箱型，来自 <c>data.boxType</c>。</summary>
+    public String BoxType { get; set; }
+
     /// <summary>未识别字段 JSON。</summary>
     public String ExtJson { get; set; }
 
@@ -91,6 +94,7 @@ public sealed class RawEventRecord
         EventTime = envelope.EventTimeUtc,
         RawJson = envelope.RawJson,
         DataJson = envelope.DataJson,
+        BoxType = envelope.BoxType,
         ExtJson = envelope.ExtJson,
         UnknownFields = envelope.UnknownFields,
         ParseVersion = envelope.ParseVersion,

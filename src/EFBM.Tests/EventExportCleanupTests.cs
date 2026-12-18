@@ -97,13 +97,27 @@ public sealed class EventExportCleanupTests
         var rows = ParseCsv(text);
 
         Assert.Equal(2, rows.Count);                          // 表头 + 1 行（换行被引号包住，不拆行）
-        Assert.Equal(22, rows[0].Count);
-        Assert.Equal(22, rows[1].Count);
+        Assert.Equal(23, rows[0].Count);                      // 列数含 2026-12 新增的 BoxType 固化列
+        Assert.Equal(23, rows[1].Count);
 
         // 最强校验：CSV 转义必须能逐字还原，逗号 / 引号 / 换行都不丢不改
-        Assert.Equal(raw, rows[1][18]);                       // RawJson 列
-        Assert.Contains("a,b", rows[1][18]);
-        Assert.Contains("l1\nl2", rows[1][18]);
+        Assert.Equal(raw, rows[1][19]);                       // RawJson 列（BoxType 插在第 16 列后整体后移一位）
+        Assert.Contains("a,b", rows[1][19]);
+        Assert.Contains("l1\nl2", rows[1][19]);
+    }
+
+    [Fact(DisplayName = "导出_本地时间入参按UTC归一化后匹配UTC列")]
+    public async Task Export_LocalTimeRange_IsNormalizedToUtc()
+    {
+        var local = new DateTime(2022, 3, 1, 10, 0, 0, DateTimeKind.Local);
+        await SeedAsync("ex-tz", local.ToUniversalTime(), """{"event":"ORDER_COMPLETED"}""");
+
+        var result = await NewExport().ExportAsync(
+            new DateTime(2022, 3, 1, 9, 0, 0, DateTimeKind.Local),
+            new DateTime(2022, 3, 1, 11, 0, 0, DateTimeKind.Local), "tester");
+
+        Assert.True(result.Success, result.Reason);
+        Assert.Equal(1, result.RowCount);
     }
 
     [Fact(DisplayName = "导出_范围内无数据_返回失败")]

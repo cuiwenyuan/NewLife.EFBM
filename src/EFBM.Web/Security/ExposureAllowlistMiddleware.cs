@@ -80,17 +80,25 @@ public sealed class ExposureAllowlistMiddleware
 
         foreach (var prefix in AllowedPrefixes)
         {
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (MatchesPrefix(path, prefix)) return true;
         }
 
         foreach (var prefix in StaticPrefixes)
         {
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            if (MatchesPrefix(path, prefix)) return true;
         }
 
         var extension = Path.GetExtension(path);
         return extension.Length > 0 && Array.IndexOf(StaticExtensions, extension.ToLowerInvariant()) >= 0;
     }
+
+    /// <summary>判断路径是否命中白名单前缀：只接受完全相等或后面紧跟路径分隔符，避免 /api/eventsX 这类前缀擦边。</summary>
+    /// <param name="path">请求路径。</param>
+    /// <param name="prefix">白名单前缀。</param>
+    /// <returns>命中返回 <c>true</c>。</returns>
+    private static Boolean MatchesPrefix(String path, String prefix) =>
+        path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+        || (path.Length > prefix.Length && path[prefix.Length] == '/' && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>把白名单清单暴露给启动日志，便于现场核对「到底放行了什么」。</summary>
     /// <returns>放行前缀清单。</returns>

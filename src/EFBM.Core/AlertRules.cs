@@ -178,15 +178,19 @@ public static class AlertRules
         Detail = $"group={groupId} event_key={eventKey} retry={retry} reason={Trim(reason)}",
     };
 
-    /// <summary>构造请求被拒告警（事件型，401 / 403 / 503 时调用）。</summary>
+    /// <summary>构造请求被拒告警（事件型，400 / 401 / 403 / 503 时调用）。</summary>
     /// <param name="statusCode">HTTP 状态码。</param>
     /// <param name="reason">判定原因。</param>
     /// <param name="deviceId">设备编号（可能为空）。</param>
     /// <returns>告警项。</returns>
+    /// <remarks>
+    /// 所有 4xx/5xx 拒绝都是 Critical：设备失败不重发，被拒即这条数据永久丢失（401/403 同样丢数据），
+    /// 不能因为状态码不是 5xx 就降成 Warning 混在积压通知里。
+    /// </remarks>
     public static AlertItem Reject(Int32 statusCode, String reason, String deviceId) => new()
     {
         Code = CodeReject,
-        Level = statusCode >= 500 ? AlertLevel.Critical : AlertLevel.Warning,
+        Level = statusCode >= 400 ? AlertLevel.Critical : AlertLevel.Warning,
         Message = $"设备请求被拒绝：HTTP {statusCode}，设备不会重发",
         Detail = $"status={statusCode} device={deviceId} reason={Trim(reason)}",
     };

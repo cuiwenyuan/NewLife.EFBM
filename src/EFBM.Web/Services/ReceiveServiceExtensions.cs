@@ -28,7 +28,9 @@ public static class ReceiveServiceExtensions
         services.AddSingleton<IRequestLog>(sp => sp.GetRequiredService<FileRequestLog>());
         services.AddSingleton<IRequestLogProbe>(sp => sp.GetRequiredService<FileRequestLog>());
 
-        services.AddSingleton<IDeviceCredentialStore, DeviceCredentialStore>();
+        // 同一个实例既供接收链路（接口）使用，也供后台凭据管理在保存 / 删除后直接失效缓存
+        services.AddSingleton<DeviceCredentialStore>();
+        services.AddSingleton<IDeviceCredentialStore>(sp => sp.GetRequiredService<DeviceCredentialStore>());
         services.AddSingleton<ILocalFallbackStore, LocalFallbackStore>();
         services.AddSingleton<EventIngestService>();
         services.AddHostedService<FallbackRequeueService>();

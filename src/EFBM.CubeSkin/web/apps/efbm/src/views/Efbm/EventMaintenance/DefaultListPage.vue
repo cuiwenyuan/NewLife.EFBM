@@ -28,7 +28,7 @@
                     v-model="replay.from"
                     type="datetime"
                     placeholder="选择起始时间"
-                    value-format="YYYY-MM-DDTHH:mm:ss"
+                    value-format="YYYY-MM-DDTHH:mm:ssZ"
                     style="width: 100%"
                   />
                 </el-form-item>
@@ -39,7 +39,7 @@
                     v-model="replay.to"
                     type="datetime"
                     placeholder="选择结束时间"
-                    value-format="YYYY-MM-DDTHH:mm:ss"
+                    value-format="YYYY-MM-DDTHH:mm:ssZ"
                     style="width: 100%"
                   />
                 </el-form-item>
@@ -105,7 +105,7 @@
                     v-model="exportForm.from"
                     type="datetime"
                     placeholder="选择起始时间"
-                    value-format="YYYY-MM-DDTHH:mm:ss"
+                    value-format="YYYY-MM-DDTHH:mm:ssZ"
                     style="width: 100%"
                   />
                 </el-form-item>
@@ -116,7 +116,7 @@
                     v-model="exportForm.to"
                     type="datetime"
                     placeholder="选择结束时间"
-                    value-format="YYYY-MM-DDTHH:mm:ss"
+                    value-format="YYYY-MM-DDTHH:mm:ssZ"
                     style="width: 100%"
                   />
                 </el-form-item>
@@ -258,7 +258,7 @@
   async function doMark() {
     if (!(await valid(markFormRef.value))) return;
     try {
-      const json = await apiPost(`${PREFIX}/Mark`, mark);
+      const json = await apiPost(`${PREFIX}/Mark`, mark, 'Mark');
       const r = describeResult(json);
       setResult(r.ok, r.text);
     } catch (e) {

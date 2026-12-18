@@ -117,6 +117,7 @@ public static class EventEnvelopeParser
 
             var dataJson = String.Empty;
             var extJson = String.Empty;
+            String boxType = null;
             if (top.Last.TryGetValue("data", out var dataElement))
             {
                 // GetRawText 保留原始顺序 / 空格 / 数值写法，是 DataJson 与 RawJson 的兜底真相源
@@ -134,7 +135,7 @@ public static class EventEnvelopeParser
                     var ext = new Dictionary<String, JsonElement>(StringComparer.Ordinal);
                     foreach (var pair in data.Last)
                     {
-                        var field = fields.FirstOrDefault(e => String.Equals(e.Name, pair.Key, StringComparison.Ordinal));
+                        var field = EventFieldRegistry.FindField(eventName, pair.Key);
                         if (field == null)
                         {
                             // 未知字段整体（含嵌套对象 / 数组）写入 ExtJson，字段清单供后台监测
@@ -147,13 +148,22 @@ public static class EventEnvelopeParser
                         CheckKnownField(field, pair.Value, Warn);
                     }
 
+                    // 已固化的 boxType 同步提取到信封，由持久化层写入 DeviceEventRaw.BoxType 正式列
+                    if (EventFieldRegistry.FindField(eventName, "boxType") != null
+                        && data.Last.TryGetValue("boxType", out var boxTypeElement)
+                        && boxTypeElement.ValueKind == JsonValueKind.String
+                        && !String.IsNullOrWhiteSpace(boxTypeElement.GetString()))
+                    {
+                        boxType = boxTypeElement.GetString();
+                    }
+
                     foreach (var field in fields)
                     {
                         if (field.Required && !data.Last.ContainsKey(field.Name)) Warn(ParseWarnings.MissingField);
                     }
 
                     // 该事件业务上应有 status 时，缺失 / 空值 / 未命中字典都只打 W104
-                    if (fields.Any(e => e.Name == "status" && e.Required))
+                    if (EventFieldRegistry.FindField(eventName, "status")?.Required == true)
                     {
                         data.Last.TryGetValue("status", out var statusElement);
                         var status = statusElement.ValueKind == JsonValueKind.String ? statusElement.GetString() : null;
@@ -193,6 +203,7 @@ public static class EventEnvelopeParser
                 TimestampRaw = timestampRaw,
                 EventTimeUtc = eventTimeUtc,
                 DataJson = dataJson,
+                BoxType = boxType,
                 RawJson = rawJson,
                 ExtJson = extJson,
                 UnknownFields = unknown.Count > 0 ? String.Join(",", unknown) : String.Empty,

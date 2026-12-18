@@ -169,7 +169,7 @@ public sealed class FieldEvolutionService
 
         var window = days <= 0 ? DefaultDays : Math.Min(days, MaxDays);
         var limit = maxRows <= 0 ? DefaultMaxRows : Math.Min(maxRows, MaxRowsLimit);
-        var to = DateTime.Now;
+        var to = DateTime.UtcNow;
         var from = to.AddDays(-window);
         var known = BuildKnown();
         var registered = LoadRegistered();
@@ -283,7 +283,7 @@ public sealed class FieldEvolutionService
         if (String.IsNullOrEmpty(jsonType) || Array.IndexOf(JsonTypes, jsonType) < 0)
             return Task.FromResult(FieldRegisterResult.Fail($"JSON 类型必须是 {String.Join(" / ", JsonTypes)} 之一"));
 
-        var entity = dictId > 0 ? FieldDict.FindById(dictId) : null;
+        var entity = dictId > 0 ? FieldDict.Find(FieldDict._.Id == dictId) : null;
         if (dictId > 0 && entity == null) return Task.FromResult(FieldRegisterResult.Fail("登记记录不存在"));
 
         // 唯一索引是 (Event, FieldName)：手工查一次，给出一句人话而不是数据库的约束报错。
@@ -294,6 +294,9 @@ public sealed class FieldEvolutionService
             return Task.FromResult(FieldRegisterResult.Fail($"事件 {DescribeEvent(eventName)} 下的字段 {fieldName} 已登记过，请直接修改那条记录"));
 
         entity ??= new FieldDict { Event = eventName, FieldName = fieldName };
+        // 编辑场景允许修改归属事件 / 字段名：显式赋值，避免表单里改的键被静默丢弃
+        entity.Event = eventName;
+        entity.FieldName = fieldName;
         entity.DisplayName = displayName;
         entity.JsonType = jsonType;
         entity.Solidified = solidified;
@@ -325,7 +328,7 @@ public sealed class FieldEvolutionService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var entity = id > 0 ? FieldDict.FindById(id) : null;
+        var entity = id > 0 ? FieldDict.Find(FieldDict._.Id == id) : null;
         if (entity == null) return Task.FromResult(false);
 
         entity.Delete();

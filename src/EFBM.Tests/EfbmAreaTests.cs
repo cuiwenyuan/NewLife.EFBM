@@ -167,14 +167,12 @@ public class EfbmAreaTests
     {
         var source = File.ReadAllText(RepoPaths.Find("src/EFBM.Web/Areas/Efbm/Controllers/EventMaintenanceController.cs"));
 
-        // 只有真正会改数据的动作才需要确认；导出与页面本身不需要
-        foreach (var action in new[] { "ReplayEvent", "ReplayRange", "ReplayDeadLetter", "Cleanup" })
+        // 只有真正会改数据的动作才需要确认；导出与页面本身不需要（标记处理状态也会改写业务数据，同样要确认）
+        foreach (var action in new[] { "ReplayEvent", "ReplayRange", "ReplayDeadLetter", "Mark", "Cleanup" })
         {
             var block = Slice(source, $"public async Task<ActionResult> {action}(");
             Assert.Contains("Confirmed(", block);
         }
-
-        Assert.DoesNotContain("Confirmed(", Slice(source, "public async Task<ActionResult> Mark("));
     }
 
     [Fact(DisplayName = "故障处置与字段演进_写操作也强制二次确认")]

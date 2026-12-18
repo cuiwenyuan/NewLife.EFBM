@@ -68,6 +68,31 @@ public sealed class AccessPolicyTests
         Assert.Empty(AccessPolicy.ParseList(null));
     }
 
+    [Fact(DisplayName = "IP白名单_配置字符串重载与数组重载一致_非法规则仍拒绝")]
+    public void Ip_ConfigString_MatchesArrayOverload()
+    {
+        const String config = "10.0.0.0/8, 192.168.1.1";
+        var rules = AccessPolicy.ParseList(config);
+
+        foreach (var ip in new[] { "10.9.8.7", "192.168.1.1", "192.168.1.2", "8.8.8.8", "not-an-ip" })
+            Assert.Equal(AccessPolicy.IsIpAllowed(ip, rules), AccessPolicy.IsIpAllowedByConfig(ip, config));
+
+        // 只有非法规则时不能退化成「空清单 = 不限制」
+        Assert.False(AccessPolicy.IsIpAllowedByConfig("10.0.0.1", "10.0.0.0/99, garbage"));
+        Assert.True(AccessPolicy.IsIpAllowedByConfig("10.0.0.1", ""));
+    }
+
+    [Theory(DisplayName = "转发头_取最右侧非空段")]
+    [InlineData("10.0.0.1, 203.0.113.7", "203.0.113.7")]
+    [InlineData("203.0.113.7", "203.0.113.7")]
+    [InlineData("10.0.0.1, 203.0.113.7 , ", "203.0.113.7")]
+    [InlineData(" , 10.0.0.5", "10.0.0.5")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void ForwardedFor_TakesRightmostSegment(String header, String expected)
+        => Assert.Equal(expected, AccessPolicy.ResolveForwardedIp(header));
+
     [Fact(DisplayName = "HMAC_签名可复算且大小写无关")]
     public void Hmac_Compute_Stable()
     {

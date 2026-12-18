@@ -78,14 +78,15 @@ public sealed class PersistConsumerState
 
     /// <summary>记录一次处理失败（未 Ack，等待重投）。</summary>
     /// <param name="error">错误摘要。</param>
-    public void MarkFailed(String error)
+    /// <param name="newRetry">是否某条消息首次进入待重试状态（同一消息反复失败只算一条在途重试）。</param>
+    public void MarkFailed(String error, Boolean newRetry = false)
     {
         Interlocked.Increment(ref _failed);
-        Interlocked.Increment(ref _retrying);
+        if (newRetry) Interlocked.Increment(ref _retrying);
         LastError = error;
     }
 
-    /// <summary>一条消息结束重试（死信或成功）。</summary>
+    /// <summary>一条消息结束重试（死信或成功），与首次失败时的计数成对抵消。</summary>
     public void MarkRetryResolved() => Interlocked.Decrement(ref _retrying);
 
     /// <summary>当前快照。</summary>

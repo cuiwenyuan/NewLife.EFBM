@@ -2,6 +2,7 @@ using EFBM.Core;
 using EFBM.Data.Audit;
 using EFBM.Data.Entities;
 using NewLife.Log;
+using XCode;
 
 namespace EFBM.Web.Services;
 
@@ -52,20 +53,23 @@ public sealed class LocalFallbackStore : ILocalFallbackStore
         cancellationToken.ThrowIfCancellationRequested();
         if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
 
-        // 用 1970 哨兵值而非 DateTime.MinValue：MySQL DATETIME 无法存零值，NULL 又不能用普通比较查询
-        var entities = LocalQueueFallback.FindAll(LocalQueueFallback._.RequeuedAt == EfbmDefaults.UnrequeuedAt);
-        var list = entities
-            .OrderBy(e => e.Id)
-            .Take(count)
-            .Select(e => new FallbackEntry
+        // 用 1970 哨兵值而非 DateTime.MinValue：MySQL DATETIME 无法存零值，NULL 又不能用普通比较查询；
+        // 排序与条数下推给数据库，不能把整张待回灌表载入内存再 Take
+        var entities = LocalQueueFallback.FindAll(
+            LocalQueueFallback._.RequeuedAt == EfbmDefaults.UnrequeuedAt,
+            LocalQueueFallback._.Id.Asc(), null, 0, count);
+        var list = new List<FallbackEntry>(entities.Count);
+        foreach (var e in entities)
+        {
+            list.Add(new FallbackEntry
             {
                 Id = e.Id,
                 MessageId = e.MessageId,
                 EventKey = e.EventKey,
                 RawJson = e.RawJson,
                 RetryCount = e.RetryCount,
-            })
-            .ToList();
+            });
+        }
 
         return Task.FromResult<IReadOnlyList<FallbackEntry>>(list);
     }
@@ -78,12 +82,10 @@ public sealed class LocalFallbackStore : ILocalFallbackStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var entity = LocalQueueFallback.FindById(id);
-        if (entity != null)
-        {
-            entity.RequeuedAt = DateTime.UtcNow;
-            entity.Update();
-        }
+        // 直写单列：避免 FindById 命中实体缓存拿到旧快照，再整行 Update 覆盖别的字段
+        EntitySql.Execute(
+            "Update LocalQueueFallback Set RequeuedAt=@t Where Id=@id",
+            ("t", DateTime.UtcNow), ("id", id));
 
         return Task.CompletedTask;
     }
@@ -97,14 +99,12 @@ public sealed class LocalFallbackStore : ILocalFallbackStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var entity = LocalQueueFallback.FindById(id);
-        if (entity != null)
-        {
-            entity.RetryCount += 1;
-            entity.Update();
-        }
+        // 原子自增：多实例并发失败同一行时不会互相覆盖丢计数
+        EntitySql.Execute(
+            "Update LocalQueueFallback Set RetryCount=RetryCount+1 Where Id=@id",
+            ("id", id));
 
-        XTrace.WriteLine("本地兜底回灌失败 id={0} 次数={1} 原因={2}", id, entity?.RetryCount, error);
+        XTrace.WriteLine("本地兜底回灌失败 id={0} 次数已累加 原因={1}", id, error);
         return Task.CompletedTask;
     }
 }

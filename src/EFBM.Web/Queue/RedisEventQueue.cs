@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using EFBM.Core;
 using NewLife.Caching;
 using NewLife.Log;
@@ -24,11 +25,8 @@ namespace EFBM.Web.Queue;
 /// </remarks>
 public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetricsProbe, IStreamTrimmer, IPelClaimer, IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
+    // Redis 7+ 的 XINFO GROUPS 带 lag 字段；通过 Lua 只返回整数，避免把消息体（含大字段 rawJson）拉回应用再数
+    private const String GroupLagScript = "local gs=redis.call('XINFO','GROUPS',KEYS[1]); local target=ARGV[1]; for i=1,#gs do local g=gs[i]; local name=''; local lag=-1; for j=1,#g,2 do if g[j]=='name' then name=g[j+1] elseif g[j]=='lag' then lag=g[j+1] end end; if name==target then return lag end end; return -2";
 
     private readonly EfbmOptions _options;
     private readonly FullRedis _redis;
@@ -77,9 +75,13 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
         // 纯日志模式：不连 Redis，直接走本地兜底 / 文本日志，避免每条请求都等连接超时
         if (!_options.RedisEnabled) throw new InvalidOperationException("Redis 未启用（EFBM:RedisEnabled=false）");
 
-        EnsureGroup();
-        var json = JsonSerializer.Serialize(message, JsonOptions);
-        return Task.FromResult(_stream.Add(json, null));
+        // 源生成序列化避开反射；同步 XADD 交给线程池，Redis 往返期间不占住请求线程（接收链路本身是 async 的）
+        var json = JsonSerializer.Serialize(message, StreamMessageJsonContext.Default.StreamMessage);
+        return Task.Run(() =>
+        {
+            EnsureGroup();
+            return _stream.Add(json, null);
+        });
     }
 
     /// <summary>按消费组取出消息，不自动确认。</summary>
@@ -96,12 +98,18 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
 
         EnsureGroup();
 
-        // 先读当前消费者的 PEL（id=0），让未确认消息优先重投；再读新消息（id=>）。
-        // 跨消费者的 XAUTOCLAIM / Claim 归属转移在 P3 消费者里补。
+        // 先读当前消费者的 PEL（id=0），让未确认消息优先重投；PEL 未满额时补读新消息（id=>）。
+        // 不能因为 PEL 里有 1 条未确认消息就整轮只返回它：失败重投中的旧消息会把新消息永久饿死。
+        // 跨消费者的 XAUTOCLAIM / Claim 归属转移在消费服务里补。
         var pending = await _stream.ReadGroupAsync(group, consumer, count, 0, "0", cancellationToken).ConfigureAwait(false);
-        var messages = pending is { Count: > 0 }
-            ? pending
-            : await _stream.ReadGroupAsync(group, consumer, count, _stream.BlockTime, ">", cancellationToken).ConfigureAwait(false);
+        var messages = pending;
+        var pendingCount = pending?.Count ?? 0;
+        if (pendingCount < count)
+        {
+            var fresh = await _stream.ReadGroupAsync(group, consumer, count - pendingCount, _stream.BlockTime, ">", cancellationToken).ConfigureAwait(false);
+            if (fresh is { Count: > 0 })
+                messages = pendingCount > 0 ? [.. pending, .. fresh] : fresh;
+        }
 
         if (messages == null || messages.Count == 0) return Array.Empty<QueueMessage>();
 
@@ -111,7 +119,7 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
             var json = ReadPrimitiveBody(item.Body);
             if (String.IsNullOrEmpty(json)) continue;
 
-            var message = JsonSerializer.Deserialize<StreamMessage>(json, JsonOptions);
+            var message = JsonSerializer.Deserialize(json, StreamMessageJsonContext.Default.StreamMessage);
             if (message == null) continue;
 
             result.Add(new QueueMessage { StreamId = item.Id, Message = message });
@@ -247,7 +255,7 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
 
                 var consumers = _stream.GetConsumers(group.Name) ?? [];
                 var pending = _stream.GetPending(group.Name);
-                var (lag, capped) = CountLag(group.LastDeliveredId);
+                var (lag, capped) = CountLag(group.Name, group.LastDeliveredId);
 
                 list.Add(new QueueGroupMetric
                 {
@@ -294,10 +302,23 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
     }
 
     /// <summary>统计某组从 <paramref name="lastDeliveredId"/> 之后还有多少条新消息。</summary>
+    /// <param name="groupName">消费组名。</param>
     /// <param name="lastDeliveredId">该组最后投递 ID；为空按 <c>0-0</c> 处理。</param>
     /// <returns>积压条数与是否触顶（只给出下限）。</returns>
-    private (Int64 Lag, Boolean Capped) CountLag(String lastDeliveredId)
+    private (Int64 Lag, Boolean Capped) CountLag(String groupName, String lastDeliveredId)
     {
+        // 优先用 Redis 7+ XINFO GROUPS 的原生 lag：只回一个整数，不用把最多 200 条完整消息拉回应用
+        try
+        {
+            var lag = _redis.Execute<Int64>(_options.StreamKey, (rc, key) => rc.Execute<Int64>("EVAL", GroupLagScript, "1", key, groupName), false);
+            if (lag >= 0) return (lag, false);
+            if (lag == -2) return (0, false);
+        }
+        catch (Exception)
+        {
+            // Redis < 7 没有 lag 字段 / EVAL 被禁用：静默退回采样计数，指标照常可用
+        }
+
         var start = String.IsNullOrEmpty(lastDeliveredId) ? StreamIds.Zero : lastDeliveredId;
 
         // 多取一条用于判断是否触顶；Range 的起始 ID 是闭区间，所以按 ID 严格大于来计数
@@ -488,4 +509,11 @@ public sealed class RedisEventQueue : IEventQueue, IEventQueueProbe, IQueueMetri
         _stream.Dispose();
         _redis.Dispose();
     }
+}
+
+/// <summary>Stream 消息体的源生成序列化上下文：接收热路径不再走反射序列化。</summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(StreamMessage))]
+internal partial class StreamMessageJsonContext : JsonSerializerContext
+{
 }

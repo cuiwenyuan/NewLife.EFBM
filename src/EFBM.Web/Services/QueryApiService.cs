@@ -33,14 +33,16 @@ public sealed class QueryApiService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
-        if (Inverted(query.From, query.To)) return Task.FromResult(QueryPage<DeviceStatusView>.Empty(page, size));
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        if (Inverted(from, to)) return Task.FromResult(QueryPage<DeviceStatusView>.Empty(page, size));
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : Device._.DeviceId == query.DeviceId.Trim());
         exp = And(exp, query.Enabled.HasValue ? Device._.Enabled == query.Enabled.Value : null);
         exp = And(exp, String.IsNullOrWhiteSpace(query.StatusRaw) ? null : Device._.StatusRaw == query.StatusRaw.Trim());
-        exp = And(exp, query.From.HasValue ? Device._.LastReportTime >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? Device._.LastReportTime <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? Device._.LastReportTime >= from.Value : null);
+        exp = And(exp, to.HasValue ? Device._.LastReportTime <= to.Value : null);
 
         var total = Device.FindCount(exp, null, null, 0, 0);
         if (total <= 0) return Task.FromResult(QueryPage<DeviceStatusView>.Empty(page, size));
@@ -81,14 +83,16 @@ public sealed class QueryApiService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
-        if (Inverted(query.From, query.To)) return Task.FromResult(QueryPage<WorkOrderProgressView>.Empty(page, size));
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        if (Inverted(from, to)) return Task.FromResult(QueryPage<WorkOrderProgressView>.Empty(page, size));
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.OrderId) ? null : WorkOrder._.OrderId == query.OrderId.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : WorkOrder._.DeviceId == query.DeviceId.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.Status) ? null : WorkOrder._.Status == query.Status.Trim());
-        exp = And(exp, query.From.HasValue ? WorkOrder._.StartedAt >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? WorkOrder._.StartedAt <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? WorkOrder._.StartedAt >= from.Value : null);
+        exp = And(exp, to.HasValue ? WorkOrder._.StartedAt <= to.Value : null);
 
         var total = WorkOrder.FindCount(exp, null, null, 0, 0);
         if (total <= 0) return Task.FromResult(QueryPage<WorkOrderProgressView>.Empty(page, size));
@@ -128,14 +132,16 @@ public sealed class QueryApiService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
-        if (Inverted(query.From, query.To)) return Task.FromResult(QueryPage<ProductionItemView>.Empty(page, size));
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        if (Inverted(from, to)) return Task.FromResult(QueryPage<ProductionItemView>.Empty(page, size));
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.OrderId) ? null : ProductionRecord._.OrderId == query.OrderId.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.BoxId) ? null : ProductionRecord._.BoxId == query.BoxId.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : ProductionRecord._.DeviceId == query.DeviceId.Trim());
-        exp = And(exp, query.From.HasValue ? ProductionRecord._.EventTime >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? ProductionRecord._.EventTime <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? ProductionRecord._.EventTime >= from.Value : null);
+        exp = And(exp, to.HasValue ? ProductionRecord._.EventTime <= to.Value : null);
 
         var total = ProductionRecord.FindCount(exp, null, null, 0, 0);
         if (total <= 0) return Task.FromResult(QueryPage<ProductionItemView>.Empty(page, size));
@@ -163,14 +169,16 @@ public sealed class QueryApiService
         var groupBy = String.Equals(query.GroupBy, "device", StringComparison.OrdinalIgnoreCase) ? "device" : "order";
         var limit = query.ScanLimit <= 0 ? OutputSummary.DefaultScanLimit : Math.Min(query.ScanLimit, OutputSummary.MaxScanLimit);
 
-        if (Inverted(query.From, query.To))
-            return Task.FromResult(new OutputSummary { GroupBy = groupBy, From = query.From, To = query.To });
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        if (Inverted(from, to))
+            return Task.FromResult(new OutputSummary { GroupBy = groupBy, From = from, To = to });
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.OrderId) ? null : ProductionRecord._.OrderId == query.OrderId.Trim());
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : ProductionRecord._.DeviceId == query.DeviceId.Trim());
-        exp = And(exp, query.From.HasValue ? ProductionRecord._.EventTime >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? ProductionRecord._.EventTime <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? ProductionRecord._.EventTime >= from.Value : null);
+        exp = And(exp, to.HasValue ? ProductionRecord._.EventTime <= to.Value : null);
 
         // 多取一条用来判断是否被截断，不额外做一次 count
         var list = ProductionRecord.FindAll(exp, ProductionRecord._.EventTime.Asc(), null, 0, limit + 1);
@@ -185,7 +193,8 @@ public sealed class QueryApiService
             {
                 OrderId = g.Key,
                 DeviceId = g.Select(e => e.DeviceId).FirstOrDefault(e => !String.IsNullOrWhiteSpace(e)),
-                BoxCount = g.Count(),
+                // 盒数只数逐件完成事件：ORDER_PROGRESS 里程碑不是真实折好的盒子
+                BoxCount = g.Count(e => e.IsPiece),
                 CompletedQty = g.Max(e => e.CompletedQty),
                 FirstAt = g.Min(e => e.EventTime),
                 LastAt = g.Max(e => e.EventTime),
@@ -226,8 +235,8 @@ public sealed class QueryApiService
             Items = items,
             ScannedRows = list.Count,
             Truncated = truncated,
-            From = query.From,
-            To = query.To,
+            From = from,
+            To = to,
         });
     }
 
@@ -242,14 +251,16 @@ public sealed class QueryApiService
 
         var page = Math.Max(1, query.Page);
         var size = ClampSize(query.PageSize);
-        if (Inverted(query.From, query.To)) return Task.FromResult(QueryPage<FaultView>.Empty(page, size));
+        var from = EfbmTime.EnsureUtc(query.From);
+        var to = EfbmTime.EnsureUtc(query.To);
+        if (Inverted(from, to)) return Task.FromResult(QueryPage<FaultView>.Empty(page, size));
 
         Expression exp = null;
         exp = And(exp, String.IsNullOrWhiteSpace(query.DeviceId) ? null : FaultRecord._.DeviceId == query.DeviceId.Trim());
         exp = And(exp, query.Status.HasValue ? FaultRecord._.Status == query.Status.Value : null);
         exp = And(exp, query.OpenOnly ? FaultRecord._.Status == 0 : null);
-        exp = And(exp, query.From.HasValue ? FaultRecord._.OccurredAt >= query.From.Value : null);
-        exp = And(exp, query.To.HasValue ? FaultRecord._.OccurredAt <= query.To.Value : null);
+        exp = And(exp, from.HasValue ? FaultRecord._.OccurredAt >= from.Value : null);
+        exp = And(exp, to.HasValue ? FaultRecord._.OccurredAt <= to.Value : null);
 
         var total = FaultRecord.FindCount(exp, null, null, 0, 0);
         if (total <= 0) return Task.FromResult(QueryPage<FaultView>.Empty(page, size));

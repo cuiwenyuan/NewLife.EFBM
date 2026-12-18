@@ -151,7 +151,7 @@ public sealed class EventExportService
     {
         "Id", "EventKey", "MessageId", "StreamId", "Event", "DeviceId",
         "EventTimeRaw", "EventTime", "ReceivedAt", "PersistedAt", "ProcessStatus",
-        "RepeatCount", "ReplayOf", "SourceIp", "ParseVersion",
+        "RepeatCount", "ReplayOf", "SourceIp", "ParseVersion", "BoxType",
         "HandleStatus", "HandleBy", "HandleAt", "RawJson", "DataJson", "ExtJson", "UnknownFields",
     };
 
@@ -189,6 +189,8 @@ public sealed class EventExportService
     /// <returns>导出结果，含凭证 ID 与文件哈希。</returns>
     public async Task<ExportResult> ExportAsync(DateTime from, DateTime to, String operatorName, CancellationToken cancellationToken = default)
     {
+        from = EfbmTime.EnsureUtc(from);
+        to = EfbmTime.EnsureUtc(to);
         if (from > to) return ExportResult.Fail("from 不能晚于 to");
 
         var total = DeviceEventRaw.FindCount(DeviceEventRaw._.ReceivedAt >= from & DeviceEventRaw._.ReceivedAt <= to, null, null, 0, 0);
@@ -305,7 +307,7 @@ public sealed class EventExportService
         {
             entity.Id, entity.EventKey, entity.MessageId, entity.StreamId, entity.Event, entity.DeviceId,
             entity.EventTimeRaw, entity.EventTime, entity.ReceivedAt, entity.PersistedAt, entity.ProcessStatus,
-            entity.RepeatCount, entity.ReplayOf, entity.SourceIp, entity.ParseVersion,
+            entity.RepeatCount, entity.ReplayOf, entity.SourceIp, entity.ParseVersion, entity.BoxType,
             entity.HandleStatus, entity.HandleBy, entity.HandleAt, entity.RawJson, entity.DataJson, entity.ExtJson, entity.UnknownFields,
         };
 

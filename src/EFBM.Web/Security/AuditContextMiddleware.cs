@@ -68,7 +68,7 @@ public sealed class AuditContextMiddleware
     /// 令牌非法或过期时返回 null 而不是抛：后续授权过滤器会给出 401，这里只是让审计先回落 system，
     /// 不该因为一个过期令牌把整个请求打成 500。
     /// </remarks>
-    private static IUser ResolveTokenUser(HttpContext context)
+    internal static IUser ResolveTokenUser(HttpContext context)
     {
         try
         {

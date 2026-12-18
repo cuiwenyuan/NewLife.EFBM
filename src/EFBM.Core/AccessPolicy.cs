@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -23,6 +24,8 @@ public static class AccessPolicy
     /// <summary>默认 HMAC 时间窗（秒）：允许设备与服务器之间最多 5 分钟时钟偏差。</summary>
     public const Int32 DefaultHmacWindowSeconds = 300;
 
+    private static readonly ConcurrentDictionary<String, IpRule[]> _ruleCache = new(StringComparer.Ordinal);
+
     /// <summary>判断来源 IP 是否命中白名单。</summary>
     /// <param name="ip">来源 IP 字符串，可为空。</param>
     /// <param name="rules">白名单规则；为空或 <c>null</c> 表示不限制。</param>
@@ -32,17 +35,49 @@ public static class AccessPolicy
         var list = Normalize(rules);
         if (list.Length == 0) return true;
 
-        if (String.IsNullOrWhiteSpace(ip)) return false;
-        if (!IPAddress.TryParse(ip.Trim(), out var address)) return false;
-        address = Normalize(address);
+        return MatchIp(ip, CompileRules(list));
+    }
 
-        foreach (var rule in list)
+    /// <summary>判断来源 IP 是否命中配置字符串形态的白名单（规则编译结果按配置原串缓存）。</summary>
+    /// <param name="ip">来源 IP 字符串，可为空。</param>
+    /// <param name="rules">配置里的原始白名单文本，逗号 / 分号 / 换行分隔；为空表示不限制。</param>
+    /// <returns>放行返回 <c>true</c>。</returns>
+    /// <remarks>
+    /// 接收热路径每个请求都会调用：规则串是启动后不变的配置，缓存编译结果后单次判断只做一次 IP 解析与字节比较。
+    /// </remarks>
+    public static Boolean IsIpAllowedByConfig(String ip, String rules)
+    {
+        if (String.IsNullOrWhiteSpace(rules)) return true;
+
+        var set = _ruleCache.GetOrAdd(rules, static key =>
         {
-            if (rule == "*") return true;
-            if (Matches(address, rule)) return true;
+            var list = ParseList(key);
+            return list.Length == 0 ? Array.Empty<IpRule>() : CompileRules(list);
+        });
+        if (set.Length == 0) return true;
+
+        return MatchIp(ip, set);
+    }
+
+    /// <summary>从 <c>X-Forwarded-For</c> 中取可信代理追加的最右侧地址。</summary>
+    /// <param name="forwardedFor">请求头原值，形如 <c>客户端伪造值, 可信代理追加的真实客户端</c>。</param>
+    /// <returns>最右侧非空地址；请求头为空返回 <c>null</c>。</returns>
+    /// <remarks>
+    /// 不能取首段：设备或客户端可自带 <c>X-Forwarded-For: 10.0.0.1</c>，反代默认在右侧追加真实来源，
+    /// 取首段等于让攻击者用一行请求头绕过 IP 白名单；最右侧才是离服务端最近的可信代理写入的那一跳。
+    /// </remarks>
+    public static String ResolveForwardedIp(String forwardedFor)
+    {
+        if (String.IsNullOrWhiteSpace(forwardedFor)) return null;
+
+        var parts = forwardedFor.Split(',');
+        for (var i = parts.Length - 1; i >= 0; i--)
+        {
+            var value = parts[i].Trim();
+            if (value.Length > 0) return value;
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>把配置里的逗号 / 分号 / 换行分隔清单拆成规则数组并去掉空白项。</summary>
@@ -101,11 +136,24 @@ public static class AccessPolicy
     {
         if (expected == null || actual == null) return false;
 
-        var left = Encoding.UTF8.GetBytes(expected);
-        var right = Encoding.UTF8.GetBytes(actual);
-        if (left.Length != right.Length) return false;
+        var leftLength = Encoding.UTF8.GetByteCount(expected);
+        var rightLength = Encoding.UTF8.GetByteCount(actual);
+        if (leftLength != rightLength) return false;
+        if (leftLength == 0) return true;
 
-        return CryptographicOperations.FixedTimeEquals(left, right);
+        // 密钥 / 签名通常很短：栈上编码，避免每次比较分配两份字节数组；超长输入回退堆分配
+        if (leftLength <= 256)
+        {
+            Span<Byte> left = stackalloc Byte[leftLength];
+            Span<Byte> right = stackalloc Byte[leftLength];
+            Encoding.UTF8.GetBytes(expected, left);
+            Encoding.UTF8.GetBytes(actual, right);
+            return CryptographicOperations.FixedTimeEquals(left, right);
+        }
+
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        var actualBytes = Encoding.UTF8.GetBytes(actual);
+        return CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
     }
 
     /// <summary>判断 Redis 地址是否落在私网 / 环回 / 链路本地范围内（外网部署不允许公网 Redis）。</summary>
@@ -175,37 +223,69 @@ public static class AccessPolicy
         return false;
     }
 
-    /// <summary>判断地址是否命中单条规则。</summary>
-    private static Boolean Matches(IPAddress address, String rule)
+    /// <summary>判断来源 IP 是否命中已编译规则集合。</summary>
+    /// <param name="ip">来源 IP 字符串。</param>
+    /// <param name="rules">已编译规则集合（空集合表示不限制）。</param>
+    /// <returns>命中返回 <c>true</c>。</returns>
+    private static Boolean MatchIp(String ip, IpRule[] rules)
     {
-        var index = rule.IndexOf('/');
-        if (index < 0)
+        if (rules.Length == 0) return true;
+
+        if (String.IsNullOrWhiteSpace(ip)) return false;
+        if (!IPAddress.TryParse(ip.Trim(), out var address)) return false;
+        var bytes = Normalize(address).GetAddressBytes();
+
+        foreach (var rule in rules)
         {
-            return IPAddress.TryParse(rule, out var single) && Normalize(single).Equals(address);
+            if (rule.AllowAll) return true;
+            if (rule.Match(bytes)) return true;
         }
 
-        if (!IPAddress.TryParse(rule[..index], out var network)) return false;
-        if (!Int32.TryParse(rule[(index + 1)..], out var prefix)) return false;
+        return false;
+    }
 
-        network = Normalize(network);
-        var netBytes = network.GetAddressBytes();
-        var addrBytes = address.GetAddressBytes();
-        if (netBytes.Length != addrBytes.Length) return false;
-
-        var maxPrefix = netBytes.Length * 8;
-        if (prefix < 0 || prefix > maxPrefix) return false;
-
-        var fullBytes = prefix / 8;
-        for (var i = 0; i < fullBytes; i++)
+    /// <summary>把规则文本一次性编译为字节前缀比较器，非法规则直接忽略。</summary>
+    /// <param name="rules">规则文本数组。</param>
+    /// <returns>编译后的规则数组。</returns>
+    private static IpRule[] CompileRules(String[] rules)
+    {
+        var list = new List<IpRule>(rules.Length);
+        foreach (var rule in rules)
         {
-            if (netBytes[i] != addrBytes[i]) return false;
+            if (rule == "*")
+            {
+                list.Add(new IpRule { AllowAll = true });
+                continue;
+            }
+
+            // 非法规则也占一个永不命中的位置：配置了白名单但规则全写错时必须拒绝，不能退化成「空清单 = 不限制」
+            var index = rule.IndexOf('/');
+            if (index < 0)
+            {
+                if (IPAddress.TryParse(rule, out var single))
+                    list.Add(new IpRule { Bytes = Normalize(single).GetAddressBytes(), Prefix = -1 });
+                else
+                    list.Add(new IpRule { Prefix = -1 });
+                continue;
+            }
+
+            if (!IPAddress.TryParse(rule[..index], out var network)
+                || !Int32.TryParse(rule[(index + 1)..], out var prefix))
+            {
+                list.Add(new IpRule { Prefix = -1 });
+                continue;
+            }
+
+            var networkBytes = Normalize(network).GetAddressBytes();
+            if (prefix < 0 || prefix > networkBytes.Length * 8)
+            {
+                list.Add(new IpRule { Prefix = -1 });
+                continue;
+            }
+            list.Add(new IpRule { Bytes = networkBytes, Prefix = prefix });
         }
 
-        var remainingBits = prefix % 8;
-        if (remainingBits == 0) return true;
-
-        var mask = (Byte)(0xFF << (8 - remainingBits));
-        return (netBytes[fullBytes] & mask) == (addrBytes[fullBytes] & mask);
+        return list.ToArray();
     }
 
     /// <summary>IPv4 映射到 IPv6 的地址还原成 IPv4，避免同一台机器因两种写法被判成两条。</summary>
@@ -214,4 +294,38 @@ public static class AccessPolicy
 
     private static String[] Normalize(IEnumerable<String> rules) =>
         rules == null ? Array.Empty<String>() : rules.Where(e => !String.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).ToArray();
+
+    /// <summary>单条已编译的白名单规则：通配、精确地址或 CIDR 前缀。</summary>
+    private sealed class IpRule
+    {
+        /// <summary>是否通配 <c>*</c>。</summary>
+        public Boolean AllowAll { get; init; }
+
+        /// <summary>网络地址字节；<c>null</c> 表示通配。</summary>
+        public Byte[] Bytes { get; init; }
+
+        /// <summary>前缀位数；<c>-1</c> 表示精确地址匹配。</summary>
+        public Int32 Prefix { get; init; }
+
+        /// <summary>判断地址字节是否命中本规则。</summary>
+        /// <param name="address">已归一化的地址字节。</param>
+        /// <returns>命中返回 <c>true</c>。</returns>
+        public Boolean Match(Byte[] address)
+        {
+            if (Bytes == null || address == null || Bytes.Length != address.Length) return false;
+            if (Prefix < 0) return Bytes.AsSpan().SequenceEqual(address);
+
+            var fullBytes = Prefix / 8;
+            for (var i = 0; i < fullBytes; i++)
+            {
+                if (Bytes[i] != address[i]) return false;
+            }
+
+            var remainingBits = Prefix % 8;
+            if (remainingBits == 0) return true;
+
+            var mask = (Byte)(0xFF << (8 - remainingBits));
+            return (Bytes[fullBytes] & mask) == (address[fullBytes] & mask);
+        }
+    }
 }
